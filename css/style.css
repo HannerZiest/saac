@@ -1,0 +1,39 @@
+/* Page chrome only -- everything inside the canvas is drawn by the game. */
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #0b0a0d;
+  color: #6b6675;
+  font-family: "Courier New", Courier, monospace;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#frame {
+  text-align: center;
+}
+
+canvas#game {
+  display: block;
+  max-width: 100vw;
+  max-height: 88vh;
+  /* keep the 960x640 aspect ratio while scaling down on small screens */
+  aspect-ratio: 3 / 2;
+  background: #000;
+  border: 3px solid #2a2632;
+  border-radius: 4px;
+  box-shadow: 0 0 48px rgba(0, 0, 0, 0.9);
+  image-rendering: pixelated;
+  outline: none;
+}
+
+#hint {
+  margin: 10px 0 0;
+  font-size: 13px;
+  letter-spacing: 1px;
+}
