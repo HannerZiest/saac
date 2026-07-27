@@ -1,0 +1,2891 @@
+<title>The Binding of Saac</title>
+
+<style>
+  /* ---------------------------------------------------------------
+     Single dark theme on purpose: the page is the cabinet the game
+     sits in, and a basement does not have a light mode.
+     Palette and typeface are lifted from the game's own HUD so the
+     frame and the screen read as one object.
+     --------------------------------------------------------------- */
+  :root {
+    --ground:  #0b0a0d;
+    --panel:   #15121a;
+    --panel-2: #1d1924;
+    --stone:   #5b4e46;
+    --flesh:   #f2d5b8;
+    --blood:   #e8404a;
+    --gold:    #f0c53c;
+    --muted:   #6b6675;
+    --muted-2: #8d8496;
+
+    --mono: "Courier New", Courier, monospace;
+    --serif: Georgia, "Times New Roman", serif;
+  }
+
+  body {
+    margin: 0;
+    padding: 28px 20px 56px;
+    background:
+      radial-gradient(120% 80% at 50% -10%, #17131c 0%, var(--ground) 62%),
+      var(--ground);
+    color: var(--flesh);
+    font-family: var(--mono);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 980px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  /* ---- header ---- */
+  header { display: flex; flex-direction: column; gap: 10px; }
+
+  .eyebrow {
+    font-size: 12px;
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  h1 {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: clamp(30px, 6vw, 52px);
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: var(--flesh);
+    text-wrap: balance;
+  }
+  h1 .of { color: var(--muted-2); letter-spacing: 0.24em; font-size: 0.44em; display: block; margin-bottom: 6px; }
+  h1 em { font-style: normal; color: var(--blood); }
+
+  .flavor {
+    font-family: var(--serif);
+    font-size: 17px;
+    line-height: 1.6;
+    color: var(--muted-2);
+    max-width: 60ch;
+    margin: 0;
+  }
+
+  .rule { height: 1px; background: linear-gradient(90deg, var(--blood), rgba(232,64,74,0) 62%); }
+
+  /* ---- the screen ---- */
+  .cabinet { position: relative; }
+
+  .cabinet::after {
+    /* faint bloom, sits behind the frame edge */
+    content: "";
+    position: absolute;
+    inset: -14px;
+    border-radius: 12px;
+    background: radial-gradient(60% 50% at 50% 50%, rgba(232, 64, 74, 0.16), rgba(232, 64, 74, 0) 70%);
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  canvas#game {
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    background: #000;
+    border: 3px solid #2a2632;
+    border-radius: 5px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+    image-rendering: pixelated;
+    outline: none;
+  }
+
+  /* click-to-focus veil: keyboard events only reach the game once the
+     embedded page has focus, so say so instead of letting it feel broken */
+  .veil {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    gap: 12px;
+    justify-items: center;
+    border-radius: 5px;
+    background: rgba(8, 7, 11, 0.74);
+    cursor: pointer;
+    text-align: center;
+  }
+  .veil[hidden] { display: none; }
+  .veil .cta {
+    font-size: clamp(16px, 2.4vw, 22px);
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    color: var(--flesh);
+    animation: pulse 1.9s ease-in-out infinite;
+  }
+  .veil .sub { font-family: var(--serif); font-size: 14px; color: var(--muted-2); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  @media (prefers-reduced-motion: reduce) { .veil .cta { animation: none; } }
+
+  /* ---- panels below the screen ---- */
+  .strip {
+    display: grid;
+    grid-template-columns: minmax(0, 352px) minmax(0, 1fr);
+    gap: 20px;
+  }
+  @media (max-width: 760px) { .strip { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid #2a2534;
+    border-radius: 6px;
+    padding: 18px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  dl.keys { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 14px; align-items: center; }
+  dl.keys dt { display: flex; gap: 4px; }
+  dl.keys dd { margin: 0; font-family: var(--serif); font-size: 14px; color: var(--muted-2); }
+
+  kbd {
+    display: inline-block;
+    min-width: 26px;
+    padding: 4px 7px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--flesh);
+    background: linear-gradient(180deg, var(--panel-2), #14111b);
+    border: 1px solid var(--stone);
+    border-bottom-width: 3px;
+    border-radius: 4px;
+  }
+
+  ul.bestiary { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 11px; }
+  ul.bestiary li { display: grid; grid-template-columns: 12px auto 1fr; gap: 12px; align-items: baseline; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; align-self: center;
+         box-shadow: 0 0 0 1px rgba(242, 213, 184, 0.22); }
+  .who { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--flesh); }
+  .what { font-family: var(--serif); font-size: 14px; line-height: 1.45; color: var(--muted-2); }
+  .boss .who { color: var(--blood); }
+
+  footer {
+    font-family: var(--serif);
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--muted);
+  }
+  footer strong { color: var(--muted-2); font-weight: 400; font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Procedurally generated basement</p>
+    <h1><span class="of">The Binding of</span><em>SAAC</em></h1>
+    <div class="rule"></div>
+    <p class="flavor">
+      Every floor is dealt fresh: rooms grow outward from where you start, doors bolt shut
+      behind you until the room is empty, and the furthest dead end is where the boss waits.
+      Clear it and you can go deeper with whatever you picked up on the way down.
+    </p>
+  </header>
+
+  <div class="cabinet">
+    <canvas id="game" width="960" height="640"></canvas>
+    <div class="veil" id="veil">
+      <span class="cta">CLICK TO PLAY</span>
+      <span class="sub">the game needs keyboard focus</span>
+    </div>
+  </div>
+
+  <div class="strip">
+    <section class="panel">
+      <h2>Controls</h2>
+      <dl class="keys">
+        <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt>
+        <dd>Move</dd>
+        <dt><kbd>&uarr;</kbd><kbd>&larr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd></dt>
+        <dd>Shoot</dd>
+        <dt><kbd>Enter</kbd></dt>
+        <dd>Start &middot; descend</dd>
+        <dt><kbd>P</kbd></dt>
+        <dd>Pause</dd>
+        <dt><kbd>R</kbd></dt>
+        <dd>Restart the run</dd>
+      </dl>
+    </section>
+
+    <section class="panel">
+      <h2>What lives down there</h2>
+      <ul class="bestiary">
+        <li>
+          <span class="dot" style="background:#e05c62"></span>
+          <span class="who">Gaper</span>
+          <span class="what">Walks straight at you and never stops.</span>
+        </li>
+        <li>
+          <span class="dot" style="background:#3d3a46"></span>
+          <span class="who">Fly</span>
+          <span class="what">Drifts at random and ricochets off the walls.</span>
+        </li>
+        <li>
+          <span class="dot" style="background:#6fae4e"></span>
+          <span class="who">Spitter</span>
+          <span class="what">Holds its distance, puffs up, spits something at you.</span>
+        </li>
+        <li>
+          <span class="dot" style="background:#9a5ad0"></span>
+          <span class="who">Charger</span>
+          <span class="what">Winds up, then dashes until it hits a wall.</span>
+        </li>
+        <li class="boss">
+          <span class="dot" style="background:#b53a48"></span>
+          <span class="who">The Gutbag</span>
+          <span class="what">Slams the floor, sprays rings of blood, coughs up flies. Enrages at half health.</span>
+        </li>
+      </ul>
+    </section>
+  </div>
+
+  <footer>
+    Three hearts, no continues. Hearts drop occasionally; the gold-doored room on the minimap
+    holds a free item, and killing the boss hands you another one.<br>
+    <strong>HTML5 canvas &middot; vanilla javascript &middot; no assets, every sprite is drawn with shapes</strong>
+  </footer>
+</div>
+
+<script>
+/* ---- js/utils.js ---- */
+/* =========================================================================
+   utils.js -- shared constants, math helpers and collision primitives.
+   ========================================================================= */
+
+/* ---- World geometry ----------------------------------------------------
+   Every room is the same size: a 15x9 grid of 64px tiles. The outermost
+   ring of tiles is wall, so the walkable interior is 13x7 tiles.
+   The HUD occupies a strip above the room, so all room-space drawing is
+   translated down by HUD_H.                                              */
+const TILE = 64;
+const ROOM_COLS = 15;
+const ROOM_ROWS = 9;
+const ROOM_W = TILE * ROOM_COLS;   // 960
+const ROOM_H = TILE * ROOM_ROWS;   // 576
+const HUD_H = 64;
+const CANVAS_W = ROOM_W;           // 960
+const CANVAS_H = ROOM_H + HUD_H;   // 640
+
+/* Door gaps sit in the middle of each wall. */
+const DOOR_COL = 7;                // centre column (0..14)
+const DOOR_ROW = 4;                // centre row    (0..8)
+
+/* Directions: 0 = North, 1 = East, 2 = South, 3 = West. */
+const DIRS = [
+  { name: 'N', dx: 0, dy: -1 },
+  { name: 'E', dx: 1, dy: 0 },
+  { name: 'S', dx: 0, dy: 1 },
+  { name: 'W', dx: -1, dy: 0 }
+];
+const OPPOSITE = [2, 3, 0, 1];
+
+/* Room categories. */
+const ROOM_START = 'start';
+const ROOM_NORMAL = 'normal';
+const ROOM_TREASURE = 'treasure';
+const ROOM_BOSS = 'boss';
+
+/* ---- Math helpers ------------------------------------------------------ */
+function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function rand(lo, hi) { return lo + Math.random() * (hi - lo); }
+function randInt(lo, hi) { return Math.floor(lo + Math.random() * (hi - lo + 1)); }
+function choice(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function chance(p) { return Math.random() < p; }
+function dist(ax, ay, bx, by) { return Math.hypot(bx - ax, by - ay); }
+
+/* Shuffle in place (Fisher-Yates). */
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+  }
+  return arr;
+}
+
+/* Unit vector from a to b; returns {x:0,y:0} when the points coincide. */
+function normalizeTo(ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const d = Math.hypot(dx, dy);
+  if (d < 0.0001) return { x: 0, y: 0 };
+  return { x: dx / d, y: dy / d };
+}
+
+/* ---- Collision --------------------------------------------------------- */
+function rect(x, y, w, h) { return { x: x, y: y, w: w, h: h }; }
+
+/* Does a circle overlap an axis-aligned rectangle? */
+function circleHitsRect(cx, cy, r, R) {
+  const nx = clamp(cx, R.x, R.x + R.w);
+  const ny = clamp(cy, R.y, R.y + R.h);
+  const dx = cx - nx, dy = cy - ny;
+  return dx * dx + dy * dy < r * r;
+}
+
+/* Push a circular body {x,y,r} out of a rectangle.
+   Returns the collision normal (pointing away from the rect) or null. */
+function resolveCircleRect(body, R) {
+  const nx = clamp(body.x, R.x, R.x + R.w);
+  const ny = clamp(body.y, R.y, R.y + R.h);
+  let dx = body.x - nx, dy = body.y - ny;
+  const d2 = dx * dx + dy * dy;
+  if (d2 >= body.r * body.r) return null;
+
+  if (d2 > 0.000001) {
+    const d = Math.sqrt(d2);
+    const push = body.r - d;
+    dx /= d; dy /= d;
+    body.x += dx * push;
+    body.y += dy * push;
+    return { x: dx, y: dy };
+  }
+
+  /* Centre is inside the rect -- eject along the shallowest axis. */
+  const left = body.x - R.x;
+  const right = (R.x + R.w) - body.x;
+  const top = body.y - R.y;
+  const bottom = (R.y + R.h) - body.y;
+  const m = Math.min(left, right, top, bottom);
+  if (m === left) { body.x = R.x - body.r; return { x: -1, y: 0 }; }
+  if (m === right) { body.x = R.x + R.w + body.r; return { x: 1, y: 0 }; }
+  if (m === top) { body.y = R.y - body.r; return { x: 0, y: -1 }; }
+  body.y = R.y + R.h + body.r;
+  return { x: 0, y: 1 };
+}
+
+/* Circle/circle overlap test. */
+function circlesOverlap(a, b) {
+  const rr = a.r + b.r;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  return dx * dx + dy * dy < rr * rr;
+}
+
+/* ---- Drawing helpers --------------------------------------------------- */
+function fillCircle(ctx, x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function strokeCircle(ctx, x, y, r, color, width) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width || 1;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function drawText(ctx, text, x, y, opts) {
+  const o = opts || {};
+  ctx.font = o.font || '16px "Courier New", monospace';
+  ctx.textAlign = o.align || 'left';
+  ctx.textBaseline = o.baseline || 'alphabetic';
+  if (o.shadow !== false) {
+    ctx.fillStyle = o.shadowColor || 'rgba(0,0,0,0.75)';
+    ctx.fillText(text, x + 2, y + 2);
+  }
+  ctx.fillStyle = o.color || '#fff';
+  ctx.fillText(text, x, y);
+}
+
+/* A single heart glyph, used by the HUD and by heart pickups.
+   fill: 0 = empty, 0.5 = half, 1 = full. */
+function drawHeart(ctx, x, y, size, fill, colorFull, colorEmpty) {
+  const full = colorFull || '#e8404a';
+  const empty = colorEmpty || '#3a2a30';
+  const s = size;
+
+  function heartPath() {
+    ctx.beginPath();
+    ctx.moveTo(x, y + s * 0.32);
+    ctx.bezierCurveTo(x, y, x - s * 0.5, y, x - s * 0.5, y + s * 0.3);
+    ctx.bezierCurveTo(x - s * 0.5, y + s * 0.6, x, y + s * 0.8, x, y + s);
+    ctx.bezierCurveTo(x, y + s * 0.8, x + s * 0.5, y + s * 0.6, x + s * 0.5, y + s * 0.3);
+    ctx.bezierCurveTo(x + s * 0.5, y, x, y, x, y + s * 0.32);
+    ctx.closePath();
+  }
+
+  heartPath();
+  ctx.fillStyle = empty;
+  ctx.fill();
+
+  if (fill > 0) {
+    ctx.save();
+    heartPath();
+    ctx.clip();
+    ctx.fillStyle = full;
+    const w = fill >= 1 ? s : s * 0.5;
+    ctx.fillRect(x - s * 0.5, y - s * 0.1, w, s * 1.3);
+    /* highlight */
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(x - s * 0.22, y + s * 0.22, s * 0.12, s * 0.09, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  heartPath();
+  ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+</script>
+<script>
+/* ---- js/input.js ---- */
+/* =========================================================================
+   input.js -- keyboard state.
+
+   Movement uses WASD, shooting uses the arrow keys. Arrow keys are kept in
+   a small stack so that the most recently pressed direction wins (this is
+   how Isaac feels when you roll from one arrow to another).
+   ========================================================================= */
+
+const ARROW_DIR = {
+  ArrowUp: 0,
+  ArrowRight: 1,
+  ArrowDown: 2,
+  ArrowLeft: 3
+};
+
+/* Keys we swallow so the page never scrolls / the browser never seeks. */
+const SWALLOWED = {
+  ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1,
+  Space: 1, KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, Enter: 1, KeyP: 1, KeyR: 1
+};
+
+const Input = {
+  down: {},        // code -> true while held
+  justDown: {},    // code -> true for the frame the key went down
+  arrowStack: [],  // codes of held arrow keys, most recent last
+
+  init: function () {
+    window.addEventListener('keydown', (e) => {
+      if (SWALLOWED[e.code]) e.preventDefault();
+      if (e.repeat) return;
+      this.down[e.code] = true;
+      this.justDown[e.code] = true;
+      if (ARROW_DIR[e.code] !== undefined && this.arrowStack.indexOf(e.code) === -1) {
+        this.arrowStack.push(e.code);
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (SWALLOWED[e.code]) e.preventDefault();
+      this.down[e.code] = false;
+      const i = this.arrowStack.indexOf(e.code);
+      if (i !== -1) this.arrowStack.splice(i, 1);
+    });
+
+    /* Losing focus should not leave keys stuck down. */
+    window.addEventListener('blur', () => this.clear());
+  },
+
+  clear: function () {
+    this.down = {};
+    this.justDown = {};
+    this.arrowStack = [];
+  },
+
+  isDown: function (code) { return !!this.down[code]; },
+  pressed: function (code) { return !!this.justDown[code]; },
+
+  /* Any of the listed codes pressed this frame. */
+  pressedAny: function (codes) {
+    for (let i = 0; i < codes.length; i++) if (this.justDown[codes[i]]) return true;
+    return false;
+  },
+
+  /* Normalised WASD movement vector. */
+  moveVector: function () {
+    let x = 0, y = 0;
+    if (this.isDown('KeyA')) x -= 1;
+    if (this.isDown('KeyD')) x += 1;
+    if (this.isDown('KeyW')) y -= 1;
+    if (this.isDown('KeyS')) y += 1;
+    if (x !== 0 && y !== 0) {
+      const inv = 1 / Math.SQRT2;
+      x *= inv; y *= inv;
+    }
+    return { x: x, y: y };
+  },
+
+  /* Index into DIRS of the arrow key to shoot along, or -1. */
+  shootDir: function () {
+    for (let i = this.arrowStack.length - 1; i >= 0; i--) {
+      const code = this.arrowStack[i];
+      if (this.down[code]) return ARROW_DIR[code];
+    }
+    return -1;
+  },
+
+  /* Called at the end of every frame to expire edge-triggered presses. */
+  endFrame: function () {
+    this.justDown = {};
+  }
+};
+</script>
+<script>
+/* ---- js/projectile.js ---- */
+/* =========================================================================
+   projectile.js -- tears (player) and enemy shots.
+
+   A projectile is a circle that travels in a straight line, dies on walls
+   and rocks, and is removed after its lifetime expires. Hit detection
+   against actors is done by the game loop so that all combat resolution
+   lives in one place.
+   ========================================================================= */
+
+class Projectile {
+  constructor(x, y, vx, vy, opts) {
+    const o = opts || {};
+    this.x = x;
+    this.y = y;
+    this.vx = vx;
+    this.vy = vy;
+    this.r = o.r || 7;
+    this.damage = o.damage !== undefined ? o.damage : 1;
+    this.life = o.life !== undefined ? o.life : 0.8;
+    this.friendly = !!o.friendly;      // true = fired by the player
+    this.color = o.color || (o.friendly ? '#9fe4ff' : '#c86bff');
+    this.dead = false;
+    this.age = 0;
+  }
+
+  update(dt, room) {
+    this.age += dt;
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.life -= dt;
+    if (this.life <= 0) { this.dead = true; return; }
+
+    /* Walls and rocks. */
+    const solids = room.getSolids();
+    for (let i = 0; i < solids.length; i++) {
+      if (circleHitsRect(this.x, this.y, this.r * 0.7, solids[i])) { this.dead = true; return; }
+    }
+
+    /* Safety net: never let a projectile escape the room. */
+    if (this.x < -20 || this.x > ROOM_W + 20 || this.y < -20 || this.y > ROOM_H + 20) {
+      this.dead = true;
+    }
+  }
+
+  draw(ctx) {
+    const r = this.r;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, this.life * 5);
+    fillCircle(ctx, this.x, this.y, r, this.color);
+    fillCircle(ctx, this.x - r * 0.28, this.y - r * 0.3, r * 0.34, 'rgba(255,255,255,0.75)');
+    strokeCircle(ctx, this.x, this.y, r, 'rgba(0,0,0,0.35)', 1.5);
+    ctx.restore();
+  }
+}
+</script>
+<script>
+/* ---- js/particles.js ---- */
+/* =========================================================================
+   particles.js -- tiny cosmetic particle system (splashes, death poofs).
+   Purely visual; particles never interact with gameplay.
+   ========================================================================= */
+
+class Particle {
+  constructor(x, y, vx, vy, r, life, color, gravity) {
+    this.x = x; this.y = y;
+    this.vx = vx; this.vy = vy;
+    this.r = r;
+    this.life = life;
+    this.maxLife = life;
+    this.color = color;
+    this.gravity = gravity || 0;
+  }
+
+  update(dt) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.vy += this.gravity * dt;
+    this.vx *= (1 - 2.2 * dt);
+    this.life -= dt;
+  }
+
+  draw(ctx) {
+    const t = Math.max(0, this.life / this.maxLife);
+    ctx.save();
+    ctx.globalAlpha = t;
+    fillCircle(ctx, this.x, this.y, this.r * (0.35 + t * 0.65), this.color);
+    ctx.restore();
+  }
+}
+
+const Particles = {
+  list: [],
+
+  clear: function () { this.list.length = 0; },
+
+  burst: function (x, y, count, color, speed, size) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = rand(speed * 0.3, speed);
+      this.list.push(new Particle(
+        x, y,
+        Math.cos(a) * s, Math.sin(a) * s,
+        rand(size * 0.5, size),
+        rand(0.25, 0.55),
+        color,
+        260
+      ));
+    }
+  },
+
+  splash: function (x, y, color) { this.burst(x, y, 5, color || '#9fe4ff', 130, 4); },
+
+  update: function (dt) {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const p = this.list[i];
+      p.update(dt);
+      if (p.life <= 0) this.list.splice(i, 1);
+    }
+  },
+
+  draw: function (ctx) {
+    for (let i = 0; i < this.list.length; i++) this.list[i].draw(ctx);
+  }
+};
+</script>
+<script>
+/* ---- js/items.js ---- */
+/* =========================================================================
+   items.js -- passive items.
+
+   Each item permanently modifies one or more player stats when collected.
+   `draw` renders the little trinket both on its pedestal and in the HUD.
+   ========================================================================= */
+
+const ITEMS = [
+  {
+    id: 'rusty-nail',
+    name: 'Rusty Nail',
+    desc: 'DAMAGE UP',
+    color: '#c8a35a',
+    apply: function (p) { p.damage += 1.6; },
+    draw: function (ctx, x, y, s) {
+      ctx.fillStyle = '#c8a35a';
+      ctx.fillRect(x - s * 0.09, y - s * 0.45, s * 0.18, s * 0.9);
+      ctx.fillStyle = '#8e6f34';
+      ctx.fillRect(x - s * 0.3, y - s * 0.5, s * 0.6, s * 0.16);
+    }
+  },
+  {
+    id: 'track-shoes',
+    name: 'Track Shoes',
+    desc: 'SPEED UP',
+    color: '#5fd0e0',
+    apply: function (p) { p.speed += 48; },
+    draw: function (ctx, x, y, s) {
+      ctx.fillStyle = '#5fd0e0';
+      roundRect(ctx, x - s * 0.45, y - s * 0.1, s * 0.9, s * 0.45, s * 0.14);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x - s * 0.3, y - s * 0.34, s * 0.16, s * 0.3);
+      ctx.fillRect(x + s * 0.06, y - s * 0.34, s * 0.16, s * 0.3);
+    }
+  },
+  {
+    id: 'twitchy-finger',
+    name: 'Twitchy Finger',
+    desc: 'FIRE RATE UP',
+    color: '#f0a8c0',
+    apply: function (p) { p.fireRate += 0.9; },
+    draw: function (ctx, x, y, s) {
+      ctx.fillStyle = '#f0b8c8';
+      roundRect(ctx, x - s * 0.18, y - s * 0.5, s * 0.36, s * 0.8, s * 0.16);
+      ctx.fill();
+      ctx.fillStyle = '#d98ea4';
+      roundRect(ctx, x - s * 0.34, y - s * 0.05, s * 0.68, s * 0.4, s * 0.14);
+      ctx.fill();
+    }
+  },
+  {
+    id: 'spectral-lens',
+    name: 'Spectral Lens',
+    desc: 'RANGE + SHOT SPEED UP',
+    color: '#b0e8ff',
+    apply: function (p) { p.shotSpeed += 110; p.tearLife += 0.22; },
+    draw: function (ctx, x, y, s) {
+      fillCircle(ctx, x, y, s * 0.42, 'rgba(176,232,255,0.85)');
+      strokeCircle(ctx, x, y, s * 0.42, '#4a7f96', 3);
+      fillCircle(ctx, x - s * 0.14, y - s * 0.14, s * 0.12, 'rgba(255,255,255,0.9)');
+    }
+  },
+  {
+    id: 'iron-bulb',
+    name: 'Iron Bulb',
+    desc: 'HP UP',
+    color: '#e8404a',
+    apply: function (p) { p.maxHealth += 2; p.heal(2); },
+    draw: function (ctx, x, y, s) {
+      drawHeart(ctx, x, y - s * 0.42, s * 0.85, 1, '#c0424c');
+      ctx.strokeStyle = '#8d8f9c';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x - s * 0.42, y + s * 0.05);
+      ctx.lineTo(x + s * 0.42, y + s * 0.05);
+      ctx.stroke();
+    }
+  },
+  {
+    id: 'clot-of-blood',
+    name: 'Clot of Blood',
+    desc: 'DAMAGE + HP UP',
+    color: '#a02a3a',
+    apply: function (p) { p.damage += 0.8; p.maxHealth += 2; p.heal(2); },
+    draw: function (ctx, x, y, s) {
+      fillCircle(ctx, x, y, s * 0.4, '#a02a3a');
+      fillCircle(ctx, x - s * 0.22, y + s * 0.16, s * 0.2, '#7e1e2c');
+      fillCircle(ctx, x + s * 0.2, y - s * 0.18, s * 0.16, '#c4384a');
+    }
+  },
+  {
+    id: 'moms-thimble',
+    name: "Mom's Thimble",
+    desc: 'FIRE RATE + SPEED UP',
+    color: '#d0d4dc',
+    apply: function (p) { p.fireRate += 0.5; p.speed += 26; },
+    draw: function (ctx, x, y, s) {
+      ctx.fillStyle = '#d0d4dc';
+      roundRect(ctx, x - s * 0.28, y - s * 0.36, s * 0.56, s * 0.72, s * 0.18);
+      ctx.fill();
+      ctx.fillStyle = '#8f939c';
+      ctx.fillRect(x - s * 0.28, y + s * 0.18, s * 0.56, s * 0.12);
+    }
+  },
+  {
+    id: 'polyp',
+    name: 'Angry Polyp',
+    desc: 'BIG DAMAGE UP, FIRE RATE DOWN',
+    color: '#e07030',
+    apply: function (p) { p.damage += 2.4; p.fireRate = Math.max(0.9, p.fireRate - 0.35); },
+    draw: function (ctx, x, y, s) {
+      fillCircle(ctx, x, y + s * 0.08, s * 0.38, '#e07030');
+      fillCircle(ctx, x - s * 0.12, y - s * 0.04, s * 0.1, '#fff');
+      fillCircle(ctx, x + s * 0.12, y - s * 0.04, s * 0.1, '#fff');
+      fillCircle(ctx, x - s * 0.12, y - s * 0.02, s * 0.05, '#000');
+      fillCircle(ctx, x + s * 0.12, y - s * 0.02, s * 0.05, '#000');
+    }
+  }
+];
+
+/* Returns an item the player does not already own (falls back to any). */
+function pickItem(owned) {
+  const pool = ITEMS.filter(function (it) {
+    return !owned.some(function (o) { return o.id === it.id; });
+  });
+  return choice(pool.length ? pool : ITEMS);
+}
+</script>
+<script>
+/* ---- js/pickups.js ---- */
+/* =========================================================================
+   pickups.js -- things lying on the floor that the player walks over.
+
+   Two kinds:
+     - hearts ('half' heals 1 half-heart, 'full' heals 2)
+     - items  (a passive item sitting on a pedestal)
+   ========================================================================= */
+
+class Pickup {
+  constructor(x, y, kind, item) {
+    this.x = x;
+    this.y = y;
+    this.kind = kind;          // 'half' | 'full' | 'item'
+    this.item = item || null;  // only for kind === 'item'
+    this.r = kind === 'item' ? 22 : 14;
+    this.dead = false;
+    this.bob = Math.random() * Math.PI * 2;
+    this.spawnT = 0;
+  }
+
+  update(dt) {
+    this.bob += dt * 3;
+    this.spawnT += dt;
+  }
+
+  /* Called when the player overlaps. Returns true if it was consumed. */
+  collect(player, game) {
+    if (this.kind === 'item') {
+      player.addItem(this.item);
+      game.showToast(this.item.name, this.item.desc);
+      Particles.burst(this.x, this.y, 18, this.item.color, 190, 5);
+      this.dead = true;
+      return true;
+    }
+    const amount = this.kind === 'full' ? 2 : 1;
+    if (player.health >= player.maxHealth) return false;  // don't waste it
+    player.heal(amount);
+    Particles.burst(this.x, this.y, 10, '#e8404a', 150, 4);
+    this.dead = true;
+    return true;
+  }
+
+  draw(ctx) {
+    const bob = Math.sin(this.bob) * 3;
+
+    if (this.kind === 'item') {
+      /* pedestal */
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y + 26, 24, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#6d6472';
+      roundRect(ctx, this.x - 16, this.y + 2, 32, 24, 5);
+      ctx.fill();
+      ctx.fillStyle = '#8a8091';
+      roundRect(ctx, this.x - 22, this.y - 4, 44, 10, 5);
+      ctx.fill();
+
+      /* glow + trinket */
+      const g = ctx.createRadialGradient(this.x, this.y - 18 + bob, 2, this.x, this.y - 18 + bob, 34);
+      g.addColorStop(0, 'rgba(255,255,220,0.35)');
+      g.addColorStop(1, 'rgba(255,255,220,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(this.x - 36, this.y - 54 + bob, 72, 72);
+      this.item.draw(ctx, this.x, this.y - 18 + bob, 34);
+      return;
+    }
+
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(this.x, this.y + 12, 11, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    drawHeart(ctx, this.x, this.y - 10 + bob, 22, this.kind === 'full' ? 1 : 0.5);
+  }
+}
+</script>
+<script>
+/* ---- js/player.js ---- */
+/* =========================================================================
+   player.js -- the player character.
+
+   Health is counted in *half hearts* (so 6 == 3 full hearts). Stats are
+   plain numbers that passive items add to.
+   ========================================================================= */
+
+class Player {
+  constructor() {
+    this.x = ROOM_W / 2;
+    this.y = ROOM_H / 2;
+    this.r = 15;
+
+    /* --- stats --- */
+    this.maxHealth = 6;      // half hearts
+    this.health = 6;
+    this.speed = 215;        // px / second
+    this.damage = 3.5;       // per tear
+    this.fireRate = 2.3;     // tears / second
+    this.shotSpeed = 460;    // px / second
+    this.tearLife = 0.85;    // seconds (shotSpeed * tearLife == range in px)
+
+    /* --- runtime --- */
+    this.vx = 0;
+    this.vy = 0;
+    this.shootCd = 0;
+    this.invuln = 0;         // seconds of invulnerability left
+    this.facing = 2;         // DIRS index, for the head sprite
+    this.headBob = 0;
+    this.items = [];
+    this.dead = false;
+  }
+
+  addItem(item) {
+    this.items.push(item);
+    item.apply(this);
+  }
+
+  heal(amount) {
+    this.health = Math.min(this.maxHealth, this.health + amount);
+  }
+
+  /* Returns true if the hit actually landed. */
+  takeDamage(amount, fromX, fromY) {
+    if (this.invuln > 0 || this.dead) return false;
+    this.health -= amount;
+    this.invuln = 1.1;
+    if (fromX !== undefined) {
+      const n = normalizeTo(fromX, fromY, this.x, this.y);
+      this.vx += n.x * 260;
+      this.vy += n.y * 260;
+    }
+    if (this.health <= 0) {
+      this.health = 0;
+      this.dead = true;
+    }
+    return true;
+  }
+
+  update(dt, room, game) {
+    if (this.invuln > 0) this.invuln -= dt;
+    if (this.shootCd > 0) this.shootCd -= dt;
+
+    /* --- movement (accelerate toward the desired velocity) --- */
+    const mv = Input.moveVector();
+    const targetX = mv.x * this.speed;
+    const targetY = mv.y * this.speed;
+    const accel = (mv.x !== 0 || mv.y !== 0) ? 14 : 11;
+    const t = Math.min(1, accel * dt);
+    this.vx = lerp(this.vx, targetX, t);
+    this.vy = lerp(this.vy, targetY, t);
+
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    if (Math.abs(this.vx) + Math.abs(this.vy) > 12) {
+      this.headBob += dt * 11;
+    }
+
+    /* --- shooting --- */
+    const sd = Input.shootDir();
+    if (sd >= 0) {
+      this.facing = sd;
+      if (this.shootCd <= 0) {
+        this.fire(sd, game);
+        this.shootCd = 1 / Math.max(0.6, this.fireRate);
+      }
+    } else if (mv.x !== 0 || mv.y !== 0) {
+      /* face the way we walk when not shooting */
+      if (Math.abs(mv.x) > Math.abs(mv.y)) this.facing = mv.x > 0 ? 1 : 3;
+      else this.facing = mv.y > 0 ? 2 : 0;
+    }
+
+    /* --- collision with walls / rocks ---
+       Two passes: resolving against one solid can nudge us into another
+       (concave corners), and a second pass settles that. */
+    const solids = room.getSolids();
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < solids.length; i++) {
+        const n = resolveCircleRect(this, solids[i]);
+        if (n) {
+          if (n.x !== 0) this.vx = 0;
+          if (n.y !== 0) this.vy = 0;
+        }
+      }
+    }
+  }
+
+  fire(dir, game) {
+    const d = DIRS[dir];
+    /* Tears inherit a little of the player's momentum, like in Isaac. */
+    const vx = d.dx * this.shotSpeed + this.vx * 0.32;
+    const vy = d.dy * this.shotSpeed + this.vy * 0.32;
+    const p = new Projectile(this.x + d.dx * 14, this.y + d.dy * 10 - 6, vx, vy, {
+      r: clamp(5 + this.damage * 0.6, 5.5, 12),
+      damage: this.damage,
+      life: this.tearLife,
+      friendly: true,
+      color: '#a8e8ff'
+    });
+    game.room.projectiles.push(p);
+  }
+
+  draw(ctx) {
+    /* blink while invulnerable */
+    if (this.invuln > 0 && Math.floor(this.invuln * 14) % 2 === 0) return;
+
+    const bob = Math.sin(this.headBob) * 2.2;
+    const squash = 1 + Math.sin(this.headBob * 2) * 0.04;
+
+    /* shadow */
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(this.x, this.y + 16, 13, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    /* body */
+    ctx.fillStyle = '#f2d5b8';
+    roundRect(ctx, this.x - 10, this.y + 1, 20, 15 * squash, 6);
+    ctx.fill();
+    ctx.fillStyle = '#d9b492';
+    ctx.fillRect(this.x - 10, this.y + 12, 20, 4);
+
+    /* head */
+    const hy = this.y - 9 + bob;
+    fillCircle(ctx, this.x, hy, 14, '#ffe3c4');
+    strokeCircle(ctx, this.x, hy, 14, 'rgba(0,0,0,0.35)', 2);
+
+    /* eyes -- offset toward the facing direction */
+    const d = DIRS[this.facing];
+    const ex = d.dx * 3.2, ey = d.dy * 2.6;
+    if (this.facing === 0) {
+      /* looking away: just the back of the head */
+      fillCircle(ctx, this.x, hy - 2, 11, '#f6d6b4');
+    } else {
+      fillCircle(ctx, this.x - 4.6 + ex, hy + ey, 3.1, '#2b2230');
+      fillCircle(ctx, this.x + 4.6 + ex, hy + ey, 3.1, '#2b2230');
+    }
+  }
+}
+</script>
+<script>
+/* ---- js/enemies.js ---- */
+/* =========================================================================
+   enemies.js -- enemy base class and the regular enemy types.
+
+     Gaper   (chaser)   walks straight at the player.
+     Fly     (wanderer) drifts randomly and ricochets off walls.
+     Spitter (shooter)  keeps its distance and fires aimed shots.
+     Charger (dasher)   winds up, then dashes in a straight line.
+
+   All of them deal contact damage. Combat resolution (tears hitting
+   enemies, enemies touching the player) lives in game.js.
+   ========================================================================= */
+
+class Enemy {
+  constructor(x, y, opts) {
+    const o = opts || {};
+    this.x = x;
+    this.y = y;
+    this.r = o.r || 16;
+    this.maxHp = o.hp || 6;
+    this.hp = this.maxHp;
+    this.speed = o.speed || 70;
+    this.contactDamage = o.contactDamage || 1;
+    this.name = o.name || 'enemy';
+    this.color = o.color || '#d0455a';
+    this.dead = false;
+    this.vx = 0;
+    this.vy = 0;
+    this.knockX = 0;
+    this.knockY = 0;
+    this.hitFlash = 0;
+    this.wobble = Math.random() * Math.PI * 2;
+    this.spawnT = 0.35;   // brief "rising out of the floor" delay
+  }
+
+  hurt(damage, dirX, dirY) {
+    this.hp -= damage;
+    this.hitFlash = 0.12;
+    this.knockX += (dirX || 0) * 210;
+    this.knockY += (dirY || 0) * 210;
+    if (this.hp <= 0) this.dead = true;
+  }
+
+  /* Shared physics: velocity + knockback, then push out of solids.
+     Returns the list of collision normals from this step. */
+  move(dt, room) {
+    this.x += (this.vx + this.knockX) * dt;
+    this.y += (this.vy + this.knockY) * dt;
+
+    const decay = Math.max(0, 1 - 9 * dt);
+    this.knockX *= decay;
+    this.knockY *= decay;
+
+    const normals = [];
+    const solids = room.getSolids();
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < solids.length; i++) {
+        const n = resolveCircleRect(this, solids[i]);
+        if (n && pass === 0) normals.push(n);
+      }
+    }
+    /* Belt and braces: never allow an enemy outside the interior. */
+    this.x = clamp(this.x, TILE + this.r * 0.2, ROOM_W - TILE - this.r * 0.2);
+    this.y = clamp(this.y, TILE + this.r * 0.2, ROOM_H - TILE - this.r * 0.2);
+    return normals;
+  }
+
+  update(dt, room, game) {
+    if (this.hitFlash > 0) this.hitFlash -= dt;
+    this.wobble += dt * 6;
+    if (this.spawnT > 0) {
+      this.spawnT -= dt;
+      this.vx = this.vy = 0;
+      this.move(dt, room);
+      return;
+    }
+    this.behave(dt, room, game);
+    this.move(dt, room);
+  }
+
+  behave() { /* overridden */ }
+
+  /* Little helper for subclasses that draw eyes. */
+  drawEyes(ctx, px, py, size) {
+    const n = normalizeTo(this.x, this.y, px, py);
+    fillCircle(ctx, this.x - size * 0.32 + n.x * 2, this.y - size * 0.1 + n.y * 2, size * 0.2, '#fff');
+    fillCircle(ctx, this.x + size * 0.32 + n.x * 2, this.y - size * 0.1 + n.y * 2, size * 0.2, '#fff');
+    fillCircle(ctx, this.x - size * 0.32 + n.x * 4, this.y - size * 0.1 + n.y * 4, size * 0.1, '#1a1420');
+    fillCircle(ctx, this.x + size * 0.32 + n.x * 4, this.y - size * 0.1 + n.y * 4, size * 0.1, '#1a1420');
+  }
+
+  drawShadowAndFlash(ctx, drawBody) {
+    const scale = this.spawnT > 0 ? clamp(1 - this.spawnT / 0.35, 0.15, 1) : 1;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(this.x, this.y + this.r * 0.85, this.r * 0.8, this.r * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (scale < 1) {
+      ctx.translate(this.x, this.y);
+      ctx.scale(scale, scale);
+      ctx.translate(-this.x, -this.y);
+      ctx.globalAlpha = scale;
+    }
+    drawBody();
+    if (this.hitFlash > 0) {
+      ctx.globalAlpha = 0.75;
+      fillCircle(ctx, this.x, this.y, this.r, '#ffffff');
+    }
+    ctx.restore();
+  }
+}
+
+/* ---- Gaper: relentless chaser ------------------------------------------ */
+class Gaper extends Enemy {
+  constructor(x, y, floor) {
+    super(x, y, {
+      r: 17,
+      hp: 7 + (floor - 1) * 2.5,
+      speed: 78 + (floor - 1) * 6,
+      contactDamage: 1,
+      name: 'gaper',
+      color: '#e05c62'
+    });
+  }
+
+  behave(dt, room, game) {
+    const n = normalizeTo(this.x, this.y, game.player.x, game.player.y);
+    /* a little sine wobble so they don't move in perfect lines */
+    const wob = Math.sin(this.wobble * 0.5) * 0.25;
+    this.vx = (n.x + -n.y * wob) * this.speed;
+    this.vy = (n.y + n.x * wob) * this.speed;
+  }
+
+  draw(ctx, game) {
+    this.drawShadowAndFlash(ctx, () => {
+      const r = this.r + Math.sin(this.wobble) * 0.8;
+      fillCircle(ctx, this.x, this.y, r, this.color);
+      fillCircle(ctx, this.x, this.y + r * 0.25, r * 0.85, '#c94a52');
+      this.drawEyes(ctx, game.player.x, game.player.y, this.r);
+      /* gaping mouth */
+      ctx.fillStyle = '#3a0c12';
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y + r * 0.42, r * 0.34, r * 0.26, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+}
+
+/* ---- Fly: random drifter that bounces off walls ------------------------ */
+class Fly extends Enemy {
+  constructor(x, y, floor) {
+    super(x, y, {
+      r: 11,
+      hp: 4 + (floor - 1) * 1.5,
+      speed: 132 + (floor - 1) * 8,
+      contactDamage: 1,
+      name: 'fly',
+      color: '#3d3a46'
+    });
+    const a = Math.random() * Math.PI * 2;
+    this.vx = Math.cos(a) * this.speed;
+    this.vy = Math.sin(a) * this.speed;
+    this.turnIn = rand(0.5, 1.2);
+  }
+
+  behave(dt, room, game) {
+    this.turnIn -= dt;
+    if (this.turnIn <= 0) {
+      this.turnIn = rand(0.5, 1.3);
+      /* mostly random, but nudged toward the player so it stays a threat */
+      const a = Math.random() * Math.PI * 2;
+      const n = normalizeTo(this.x, this.y, game.player.x, game.player.y);
+      const bias = 0.35;
+      let vx = Math.cos(a) * (1 - bias) + n.x * bias;
+      let vy = Math.sin(a) * (1 - bias) + n.y * bias;
+      const len = Math.hypot(vx, vy) || 1;
+      this.vx = vx / len * this.speed;
+      this.vy = vy / len * this.speed;
+    }
+  }
+
+  update(dt, room, game) {
+    if (this.hitFlash > 0) this.hitFlash -= dt;
+    this.wobble += dt * 22;
+    if (this.spawnT > 0) { this.spawnT -= dt; this.move(dt, room); return; }
+    this.behave(dt, room, game);
+    const normals = this.move(dt, room);
+    /* ricochet */
+    for (let i = 0; i < normals.length; i++) {
+      const n = normals[i];
+      const dot = this.vx * n.x + this.vy * n.y;
+      if (dot < 0) {
+        this.vx -= 2 * dot * n.x;
+        this.vy -= 2 * dot * n.y;
+      }
+    }
+  }
+
+  draw(ctx) {
+    this.drawShadowAndFlash(ctx, () => {
+      const w = Math.sin(this.wobble) * 5;
+      /* wings */
+      ctx.fillStyle = 'rgba(220,225,240,0.55)';
+      ctx.beginPath();
+      ctx.ellipse(this.x - 10, this.y - 4 + w * 0.3, 8, 4.5, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(this.x + 10, this.y - 4 - w * 0.3, 8, 4.5, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      /* body */
+      fillCircle(ctx, this.x, this.y, this.r, this.color);
+      fillCircle(ctx, this.x - 3.5, this.y - 2, 3, '#e8e3ee');
+      fillCircle(ctx, this.x + 3.5, this.y - 2, 3, '#e8e3ee');
+      fillCircle(ctx, this.x - 3.5, this.y - 2, 1.5, '#12101a');
+      fillCircle(ctx, this.x + 3.5, this.y - 2, 1.5, '#12101a');
+    });
+  }
+}
+
+/* ---- Spitter: keeps range and shoots ----------------------------------- */
+class Spitter extends Enemy {
+  constructor(x, y, floor) {
+    super(x, y, {
+      r: 18,
+      hp: 9 + (floor - 1) * 3,
+      speed: 52,
+      contactDamage: 1,
+      name: 'spitter',
+      color: '#6fae4e'
+    });
+    this.cd = rand(0.9, 1.9);
+    this.telegraph = 0;
+    this.preferred = 230;
+  }
+
+  behave(dt, room, game) {
+    const p = game.player;
+    const d = dist(this.x, this.y, p.x, p.y);
+    const n = normalizeTo(this.x, this.y, p.x, p.y);
+
+    if (this.telegraph > 0) {
+      /* stand still while puffing up to shoot */
+      this.telegraph -= dt;
+      this.vx = this.vy = 0;
+      if (this.telegraph <= 0) this.shoot(game);
+      return;
+    }
+
+    let move = 0;
+    if (d > this.preferred + 40) move = 1;
+    else if (d < this.preferred - 60) move = -1;
+    /* strafe a little so it isn't a sitting duck */
+    const strafe = Math.sin(this.wobble * 0.35) * 0.55;
+    this.vx = (n.x * move + -n.y * strafe) * this.speed;
+    this.vy = (n.y * move + n.x * strafe) * this.speed;
+
+    this.cd -= dt;
+    if (this.cd <= 0) {
+      this.cd = rand(1.7, 2.5);
+      this.telegraph = 0.42;
+    }
+  }
+
+  shoot(game) {
+    const p = game.player;
+    const n = normalizeTo(this.x, this.y, p.x, p.y);
+    if (n.x === 0 && n.y === 0) return;
+    const sp = 250;
+    game.room.projectiles.push(new Projectile(this.x, this.y, n.x * sp, n.y * sp, {
+      r: 8,
+      damage: 1,
+      life: 2.6,
+      friendly: false,
+      color: '#a8e05a'
+    }));
+    Particles.splash(this.x + n.x * 12, this.y + n.y * 12, '#a8e05a');
+  }
+
+  draw(ctx, game) {
+    this.drawShadowAndFlash(ctx, () => {
+      const puff = this.telegraph > 0 ? 1 + (0.42 - this.telegraph) * 0.9 : 1;
+      const r = this.r * puff;
+      fillCircle(ctx, this.x, this.y, r, this.color);
+      fillCircle(ctx, this.x, this.y + r * 0.22, r * 0.8, '#5c9642');
+      /* warts */
+      fillCircle(ctx, this.x - r * 0.5, this.y + r * 0.4, r * 0.16, '#4c8036');
+      fillCircle(ctx, this.x + r * 0.55, this.y + r * 0.18, r * 0.13, '#4c8036');
+      this.drawEyes(ctx, game.player.x, game.player.y, this.r);
+      ctx.fillStyle = this.telegraph > 0 ? '#d8ff8a' : '#2c4418';
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y + r * 0.45, r * 0.3, r * 0.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+}
+
+/* ---- Charger: winds up, then dashes ------------------------------------ */
+class Charger extends Enemy {
+  constructor(x, y, floor) {
+    super(x, y, {
+      r: 19,
+      hp: 11 + (floor - 1) * 3,
+      speed: 60,
+      contactDamage: 2,
+      name: 'charger',
+      color: '#9a5ad0'
+    });
+    this.state = 'idle';    // idle -> windup -> dash -> rest
+    this.timer = rand(0.4, 1.1);
+    this.dirX = 0;
+    this.dirY = 0;
+  }
+
+  behave(dt, room, game) {
+    const p = game.player;
+    this.timer -= dt;
+
+    if (this.state === 'idle') {
+      const n = normalizeTo(this.x, this.y, p.x, p.y);
+      this.vx = n.x * this.speed;
+      this.vy = n.y * this.speed;
+      if (this.timer <= 0) {
+        this.state = 'windup';
+        this.timer = 0.55;
+        this.vx = this.vy = 0;
+      }
+    } else if (this.state === 'windup') {
+      this.vx = this.vy = 0;
+      const n = normalizeTo(this.x, this.y, p.x, p.y);
+      /* keep aiming until the last moment */
+      if (this.timer > 0.12) { this.dirX = n.x; this.dirY = n.y; }
+      if (this.timer <= 0) {
+        this.state = 'dash';
+        this.timer = 0.85;
+        Particles.burst(this.x, this.y, 8, '#c79df0', 150, 4);
+      }
+    } else if (this.state === 'dash') {
+      this.vx = this.dirX * 460;
+      this.vy = this.dirY * 460;
+      if (this.timer <= 0) { this.state = 'rest'; this.timer = 0.5; }
+    } else {
+      this.vx *= 0.85;
+      this.vy *= 0.85;
+      if (this.timer <= 0) { this.state = 'idle'; this.timer = rand(0.5, 1.2); }
+    }
+  }
+
+  update(dt, room, game) {
+    const wasDashing = this.state === 'dash';
+    if (this.hitFlash > 0) this.hitFlash -= dt;
+    this.wobble += dt * 6;
+    if (this.spawnT > 0) { this.spawnT -= dt; this.move(dt, room); return; }
+    this.behave(dt, room, game);
+    const normals = this.move(dt, room);
+    if (wasDashing && normals.length) {
+      /* slam into the wall and stagger */
+      this.state = 'rest';
+      this.timer = 0.6;
+      this.vx = this.vy = 0;
+      Particles.burst(this.x, this.y, 10, '#8b8095', 180, 4);
+      if (game) game.shake(6);
+    }
+  }
+
+  draw(ctx, game) {
+    this.drawShadowAndFlash(ctx, () => {
+      const shake = this.state === 'windup' ? Math.sin(this.wobble * 9) * 2.5 : 0;
+      const x = this.x + shake;
+      fillCircle(ctx, x, this.y, this.r, this.color);
+      fillCircle(ctx, x, this.y + this.r * 0.2, this.r * 0.82, '#83489f');
+      /* horns */
+      ctx.fillStyle = '#e6dcf2';
+      ctx.beginPath();
+      ctx.moveTo(x - this.r * 0.75, this.y - this.r * 0.5);
+      ctx.lineTo(x - this.r * 0.3, this.y - this.r * 1.15);
+      ctx.lineTo(x - this.r * 0.12, this.y - this.r * 0.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x + this.r * 0.75, this.y - this.r * 0.5);
+      ctx.lineTo(x + this.r * 0.3, this.y - this.r * 1.15);
+      ctx.lineTo(x + this.r * 0.12, this.y - this.r * 0.6);
+      ctx.closePath();
+      ctx.fill();
+      /* angry eyes */
+      const c = this.state === 'windup' || this.state === 'dash' ? '#ffdd55' : '#fff';
+      fillCircle(ctx, x - 6, this.y - 2, 4, c);
+      fillCircle(ctx, x + 6, this.y - 2, 4, c);
+      fillCircle(ctx, x - 6, this.y - 2, 2, '#1a1420');
+      fillCircle(ctx, x + 6, this.y - 2, 2, '#1a1420');
+    });
+  }
+}
+
+/* ---- Factory ------------------------------------------------------------ */
+const ENEMY_CLASSES = {
+  gaper: Gaper,
+  fly: Fly,
+  spitter: Spitter,
+  charger: Charger
+};
+
+function makeEnemy(type, x, y, floor) {
+  const C = ENEMY_CLASSES[type] || Gaper;
+  return new C(x, y, floor);
+}
+
+/* Which enemy types can appear on a given floor. */
+function enemyPoolForFloor(floor) {
+  const pool = ['gaper', 'gaper', 'fly', 'fly', 'spitter'];
+  if (floor >= 2) pool.push('spitter', 'charger');
+  if (floor >= 3) pool.push('charger', 'gaper');
+  return pool;
+}
+</script>
+<script>
+/* ---- js/boss.js ---- */
+/* =========================================================================
+   boss.js -- the floor boss: THE GUTBAG.
+
+   A big sack of meat that cycles through three attacks:
+     1. STOMP   -- lumbers at the player, then slams the ground (shockwave
+                   ring of shots).
+     2. SPRAY   -- three rotating radial bursts of blood shots.
+     3. SPAWN   -- vomits up a couple of flies to harass you.
+   Below half health it enrages: faster, and every attack gets an extra
+   round.
+   ========================================================================= */
+
+class Boss extends Enemy {
+  constructor(x, y, floor) {
+    super(x, y, {
+      r: 46,
+      hp: 95 + (floor - 1) * 45,
+      speed: 62 + (floor - 1) * 4,
+      contactDamage: 2,
+      name: 'THE GUTBAG',
+      color: '#b53a48'
+    });
+    this.isBoss = true;
+    this.floor = floor;
+    this.spawnT = 1.0;              // dramatic entrance
+    this.state = 'idle';
+    this.timer = 1.4;
+    this.rounds = 0;
+    this.angleOffset = 0;
+    this.dirX = 0;
+    this.dirY = 0;
+    this.enraged = false;
+    this.jiggle = 0;
+  }
+
+  hurt(damage, dirX, dirY) {
+    /* Heavy: barely flinches. */
+    this.hp -= damage;
+    this.hitFlash = 0.1;
+    this.knockX += (dirX || 0) * 26;
+    this.knockY += (dirY || 0) * 26;
+    if (!this.enraged && this.hp <= this.maxHp * 0.5) {
+      this.enraged = true;
+      this.speed *= 1.35;
+      Particles.burst(this.x, this.y, 30, '#ff6070', 260, 7);
+    }
+    if (this.hp <= 0) this.dead = true;
+  }
+
+  chooseAttack() {
+    const roll = Math.random();
+    if (roll < 0.4) { this.state = 'stomp-approach'; this.timer = 1.5; }
+    else if (roll < 0.78) { this.state = 'spray'; this.timer = 0.45; this.rounds = this.enraged ? 4 : 3; }
+    else { this.state = 'spawn'; this.timer = 0.6; this.rounds = this.enraged ? 3 : 2; }
+  }
+
+  behave(dt, room, game) {
+    const p = game.player;
+    this.timer -= dt;
+    this.jiggle += dt * 4;
+
+    switch (this.state) {
+      case 'idle': {
+        /* drift lazily toward the player between attacks */
+        const n = normalizeTo(this.x, this.y, p.x, p.y);
+        this.vx = n.x * this.speed * 0.45;
+        this.vy = n.y * this.speed * 0.45;
+        if (this.timer <= 0) this.chooseAttack();
+        break;
+      }
+
+      case 'stomp-approach': {
+        const n = normalizeTo(this.x, this.y, p.x, p.y);
+        this.vx = n.x * this.speed * 1.7;
+        this.vy = n.y * this.speed * 1.7;
+        if (this.timer <= 0) { this.state = 'stomp-rise'; this.timer = 0.4; }
+        break;
+      }
+
+      case 'stomp-rise': {
+        this.vx = this.vy = 0;
+        if (this.timer <= 0) {
+          this.state = 'stomp-land';
+          this.timer = 0.35;
+          this.slam(game);
+        }
+        break;
+      }
+
+      case 'stomp-land': {
+        this.vx = this.vy = 0;
+        if (this.timer <= 0) { this.state = 'idle'; this.timer = rand(0.8, 1.4); }
+        break;
+      }
+
+      case 'spray': {
+        this.vx *= 0.8; this.vy *= 0.8;
+        if (this.timer <= 0) {
+          this.burstRing(game, this.enraged ? 12 : 9, this.angleOffset);
+          this.angleOffset += 0.28;
+          this.rounds--;
+          this.timer = 0.42;
+          if (this.rounds <= 0) { this.state = 'idle'; this.timer = rand(1.0, 1.5); }
+        }
+        break;
+      }
+
+      case 'spawn': {
+        this.vx *= 0.85; this.vy *= 0.85;
+        if (this.timer <= 0) {
+          const a = Math.random() * Math.PI * 2;
+          const fx = clamp(this.x + Math.cos(a) * 70, TILE + 24, ROOM_W - TILE - 24);
+          const fy = clamp(this.y + Math.sin(a) * 70, TILE + 24, ROOM_H - TILE - 24);
+          room.enemies.push(makeEnemy('fly', fx, fy, this.floor));
+          Particles.burst(fx, fy, 10, '#7a3a44', 170, 4);
+          this.rounds--;
+          this.timer = 0.45;
+          if (this.rounds <= 0) { this.state = 'idle'; this.timer = rand(0.9, 1.4); }
+        }
+        break;
+      }
+    }
+  }
+
+  slam(game) {
+    game.shake(14);
+    Particles.burst(this.x, this.y + 20, 26, '#7a3a44', 260, 6);
+    const count = this.enraged ? 14 : 10;
+    this.burstRing(game, count, Math.random() * Math.PI);
+  }
+
+  burstRing(game, count, offset) {
+    const sp = 205;
+    for (let i = 0; i < count; i++) {
+      const a = offset + (i / count) * Math.PI * 2;
+      game.room.projectiles.push(new Projectile(
+        this.x + Math.cos(a) * this.r * 0.6,
+        this.y + Math.sin(a) * this.r * 0.6,
+        Math.cos(a) * sp, Math.sin(a) * sp,
+        { r: 9, damage: 1, life: 3.2, friendly: false, color: '#ff5c6e' }
+      ));
+    }
+  }
+
+  draw(ctx, game) {
+    const rising = this.spawnT > 0 ? clamp(1 - this.spawnT / 1.0, 0.1, 1) : 1;
+    const puff = this.state === 'stomp-rise' ? 1.18 : (this.state === 'stomp-land' ? 0.86 : 1);
+    const r = this.r * (1 + Math.sin(this.jiggle) * 0.035) * puff * rising;
+
+    ctx.save();
+
+    /* shadow */
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(this.x, this.y + this.r * 0.8, r * 0.9, r * 0.32, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    /* body */
+    const body = this.enraged ? '#c8323f' : this.color;
+    fillCircle(ctx, this.x, this.y, r, body);
+    fillCircle(ctx, this.x, this.y + r * 0.22, r * 0.86, this.enraged ? '#a3242f' : '#98303c');
+
+    /* lumps */
+    fillCircle(ctx, this.x - r * 0.55, this.y - r * 0.35, r * 0.24, 'rgba(255,255,255,0.08)');
+    fillCircle(ctx, this.x + r * 0.5, this.y + r * 0.2, r * 0.18, 'rgba(0,0,0,0.12)');
+
+    /* eyes */
+    const n = normalizeTo(this.x, this.y, game.player.x, game.player.y);
+    fillCircle(ctx, this.x - r * 0.34, this.y - r * 0.22, r * 0.17, '#f6efe6');
+    fillCircle(ctx, this.x + r * 0.34, this.y - r * 0.22, r * 0.17, '#f6efe6');
+    fillCircle(ctx, this.x - r * 0.34 + n.x * 5, this.y - r * 0.22 + n.y * 5, r * 0.085, '#1a1018');
+    fillCircle(ctx, this.x + r * 0.34 + n.x * 5, this.y - r * 0.22 + n.y * 5, r * 0.085, '#1a1018');
+
+    /* mouth -- opens when attacking */
+    const open = (this.state === 'spray' || this.state === 'spawn' || this.state === 'stomp-rise') ? 1.5 : 1;
+    ctx.fillStyle = '#360a11';
+    ctx.beginPath();
+    ctx.ellipse(this.x, this.y + r * 0.42, r * 0.32, r * 0.2 * open, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    /* teeth */
+    ctx.fillStyle = '#f2e6d8';
+    for (let i = -1; i <= 1; i++) {
+      ctx.fillRect(this.x + i * r * 0.18 - r * 0.045, this.y + r * 0.42 - r * 0.2 * open, r * 0.09, r * 0.11);
+    }
+
+    if (this.hitFlash > 0) {
+      ctx.globalAlpha = 0.6;
+      fillCircle(ctx, this.x, this.y, r, '#ffffff');
+    }
+    ctx.restore();
+  }
+}
+</script>
+<script>
+/* ---- js/room.js ---- */
+/* =========================================================================
+   room.js -- a single room: geometry, contents, update and rendering.
+
+   Rooms are 15x9 tiles with a one-tile wall ring. A door can sit in the
+   middle of each wall; doors only open once the room is cleared, which is
+   what gates progress through the floor.
+   ========================================================================= */
+
+/* Stable pseudo-random in [0,1) from two integers -- used for wall/floor
+   texture so decoration doesn't shimmer between frames. */
+function hash2(a, b) {
+  let h = (a * 374761393 + b * 668265263) | 0;
+  h = (h ^ (h >> 13)) * 1274126177;
+  return ((h ^ (h >> 16)) >>> 0) / 4294967296;
+}
+
+class Room {
+  constructor(gx, gy, type) {
+    this.gx = gx;
+    this.gy = gy;
+    this.type = type || ROOM_NORMAL;
+
+    this.doors = [false, false, false, false];   // is there a door in DIRS[i]?
+    this.doorTo = [null, null, null, null];      // type of the room behind it
+
+    this.visited = false;
+    this.cleared = false;
+    this.spawned = false;
+
+    this.rocks = [];        // {col,row}
+    this.enemyDefs = [];    // {type,col,row}
+    this.itemDef = null;    // item object for treasure rooms
+
+    this.enemies = [];
+    this.projectiles = [];
+    this.pickups = [];
+
+    this._solids = null;
+    this._solidsOpen = null;
+  }
+
+  get key() { return this.gx + ',' + this.gy; }
+
+  /* Doors are open when the room is clear of enemies. */
+  get doorsOpen() { return this.cleared; }
+
+  /* ---- geometry ------------------------------------------------------- */
+  getSolids() {
+    const open = this.doorsOpen;
+    if (this._solids && this._solidsOpen === open) return this._solids;
+
+    const s = [];
+    const gapA = DOOR_COL * TILE;             // 448
+    const gapB = (DOOR_COL + 1) * TILE;       // 512
+    const gapC = DOOR_ROW * TILE;             // 256
+    const gapD = (DOOR_ROW + 1) * TILE;       // 320
+
+    /* north */
+    if (this.doors[0] && open) {
+      s.push(rect(0, 0, gapA, TILE));
+      s.push(rect(gapB, 0, ROOM_W - gapB, TILE));
+    } else s.push(rect(0, 0, ROOM_W, TILE));
+
+    /* south */
+    if (this.doors[2] && open) {
+      s.push(rect(0, ROOM_H - TILE, gapA, TILE));
+      s.push(rect(gapB, ROOM_H - TILE, ROOM_W - gapB, TILE));
+    } else s.push(rect(0, ROOM_H - TILE, ROOM_W, TILE));
+
+    /* west */
+    if (this.doors[3] && open) {
+      s.push(rect(0, 0, TILE, gapC));
+      s.push(rect(0, gapD, TILE, ROOM_H - gapD));
+    } else s.push(rect(0, 0, TILE, ROOM_H));
+
+    /* east */
+    if (this.doors[1] && open) {
+      s.push(rect(ROOM_W - TILE, 0, TILE, gapC));
+      s.push(rect(ROOM_W - TILE, gapD, TILE, ROOM_H - gapD));
+    } else s.push(rect(ROOM_W - TILE, 0, TILE, ROOM_H));
+
+    for (let i = 0; i < this.rocks.length; i++) {
+      const r = this.rocks[i];
+      s.push(rect(r.col * TILE, r.row * TILE, TILE, TILE));
+    }
+
+    this._solids = s;
+    this._solidsOpen = open;
+    return s;
+  }
+
+  /* Where the player stands when entering through door `dir`. */
+  entryPoint(dir, radius) {
+    const pad = TILE + radius + 8;
+    switch (dir) {
+      case 0: return { x: ROOM_W / 2, y: pad };
+      case 1: return { x: ROOM_W - pad, y: ROOM_H / 2 };
+      case 2: return { x: ROOM_W / 2, y: ROOM_H - pad };
+      default: return { x: pad, y: ROOM_H / 2 };
+    }
+  }
+
+  /* ---- contents ------------------------------------------------------- */
+  spawnContents(game) {
+    if (this.spawned) return;
+    this.spawned = true;
+
+    for (let i = 0; i < this.enemyDefs.length; i++) {
+      const d = this.enemyDefs[i];
+      this.enemies.push(makeEnemy(d.type, (d.col + 0.5) * TILE, (d.row + 0.5) * TILE, game.floorNum));
+    }
+    if (this.type === ROOM_BOSS) {
+      this.enemies.push(new Boss(ROOM_W / 2, ROOM_H * 0.36, game.floorNum));
+      game.shake(10);
+    }
+    if (this.itemDef) {
+      this.pickups.push(new Pickup(ROOM_W / 2, ROOM_H / 2, 'item', this.itemDef));
+    }
+    if (this.enemies.length === 0) this.cleared = true;
+  }
+
+  /* ---- rendering ------------------------------------------------------ */
+  drawFloorAndWalls(ctx) {
+    const pal = this.floorPalette();
+
+    for (let row = 0; row < ROOM_ROWS; row++) {
+      for (let col = 0; col < ROOM_COLS; col++) {
+        const x = col * TILE, y = row * TILE;
+        const isWall = (col === 0 || row === 0 || col === ROOM_COLS - 1 || row === ROOM_ROWS - 1);
+        const n = hash2(this.gx * 31 + col, this.gy * 17 + row);
+
+        if (isWall) {
+          /* stone blocks: two brick courses per tile with staggered seams */
+          ctx.fillStyle = pal.wall;
+          ctx.fillRect(x, y, TILE, TILE);
+          ctx.fillStyle = 'rgba(255,255,255,' + (0.02 + n * 0.06).toFixed(3) + ')';
+          ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+          ctx.fillStyle = pal.wallLine;
+          ctx.fillRect(x, y + TILE / 2 - 1, TILE, 3);
+          const off = ((row + col) % 2) ? TILE / 2 : 0;
+          ctx.fillRect(x + off, y, 3, TILE / 2);
+          ctx.fillRect(x + ((off + TILE / 2) % TILE), y + TILE / 2, 3, TILE / 2);
+          ctx.fillStyle = 'rgba(255,255,255,0.07)';
+          ctx.fillRect(x, y, TILE, 2);
+          ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
+        } else {
+          ctx.fillStyle = ((col + row) % 2 === 0) ? pal.floorA : pal.floorB;
+          ctx.fillRect(x, y, TILE, TILE);
+          if (n > 0.82) {
+            ctx.fillStyle = pal.speck;
+            ctx.fillRect(x + 10 + n * 30, y + 12 + (1 - n) * 34, 4, 4);
+          }
+        }
+      }
+    }
+
+    /* inner shadow around the wall ring for a bit of depth */
+    ctx.save();
+    const g = ctx.createLinearGradient(0, TILE, 0, TILE + 26);
+    g.addColorStop(0, 'rgba(0,0,0,0.32)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(TILE, TILE, ROOM_W - TILE * 2, 26);
+    ctx.restore();
+
+    this.drawRocks(ctx, pal);
+    this.drawDoors(ctx, pal);
+  }
+
+  floorPalette() {
+    if (this.type === ROOM_BOSS) {
+      return { floorA: '#341c20', floorB: '#2d171b', wall: '#5c3239', wallLine: '#331a1f', speck: '#48252b' };
+    }
+    if (this.type === ROOM_TREASURE) {
+      return { floorA: '#37301f', floorB: '#302a1b', wall: '#6b5b35', wallLine: '#3d3320', speck: '#4c4229' };
+    }
+    return { floorA: '#332c28', floorB: '#2d2723', wall: '#5b4e46', wallLine: '#332c27', speck: '#463c35' };
+  }
+
+  drawRocks(ctx, pal) {
+    for (let i = 0; i < this.rocks.length; i++) {
+      const r = this.rocks[i];
+      const x = r.col * TILE, y = r.row * TILE;
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(x + 6, y + 12, TILE - 12, TILE - 12);
+      ctx.fillStyle = '#6a5d55';
+      roundRect(ctx, x + 5, y + 5, TILE - 10, TILE - 12, 8);
+      ctx.fill();
+      ctx.fillStyle = '#7d6f66';
+      roundRect(ctx, x + 10, y + 9, TILE - 26, TILE - 30, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#3d332e';
+      ctx.lineWidth = 2;
+      roundRect(ctx, x + 5, y + 5, TILE - 10, TILE - 12, 8);
+      ctx.stroke();
+    }
+  }
+
+  drawDoors(ctx, pal) {
+    for (let d = 0; d < 4; d++) {
+      if (!this.doors[d]) continue;
+      const horizontal = (d === 0 || d === 2);
+      const w = horizontal ? TILE : TILE;
+      const x = horizontal ? DOOR_COL * TILE : (d === 1 ? ROOM_W - TILE : 0);
+      const y = horizontal ? (d === 0 ? 0 : ROOM_H - TILE) : DOOR_ROW * TILE;
+
+      const to = this.doorTo[d];
+      let frame = '#5a4c44', panel = '#8d7a6b';
+      if (to === ROOM_BOSS) { frame = '#5e1f26'; panel = '#a8323d'; }
+      else if (to === ROOM_TREASURE) { frame = '#6b5a1e'; panel = '#d4b23f'; }
+
+      /* frame */
+      ctx.fillStyle = frame;
+      ctx.fillRect(x, y, w, TILE);
+
+      if (this.doorsOpen) {
+        /* dark opening with a hint of the corridor beyond */
+        ctx.fillStyle = '#0c0a0d';
+        ctx.fillRect(x + 6, y + 6, w - 12, TILE - 12);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(x + 12, y + 12, w - 24, TILE - 24);
+      } else {
+        /* two closed slabs */
+        ctx.fillStyle = panel;
+        if (horizontal) {
+          ctx.fillRect(x + 4, y + 6, w / 2 - 6, TILE - 12);
+          ctx.fillRect(x + w / 2 + 2, y + 6, w / 2 - 6, TILE - 12);
+        } else {
+          ctx.fillRect(x + 6, y + 4, w - 12, TILE / 2 - 6);
+          ctx.fillRect(x + 6, y + TILE / 2 + 2, w - 12, TILE / 2 - 6);
+        }
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        if (horizontal) ctx.fillRect(x + w / 2 - 2, y + 6, 4, TILE - 12);
+        else ctx.fillRect(x + 6, y + TILE / 2 - 2, w - 12, 4);
+        /* keyhole-ish stud */
+        fillCircle(ctx, x + w / 2, y + TILE / 2, 5, frame);
+      }
+
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, w - 2, TILE - 2);
+    }
+  }
+
+  /* ---- per-frame ------------------------------------------------------ */
+  update(dt, game) {
+    for (let i = 0; i < this.pickups.length; i++) this.pickups[i].update(dt);
+  }
+
+  drawEntities(ctx, game) {
+    for (let i = 0; i < this.pickups.length; i++) this.pickups[i].draw(ctx);
+    for (let i = 0; i < this.projectiles.length; i++) this.projectiles[i].draw(ctx);
+    /* sort by y so overlapping actors look layered */
+    const actors = this.enemies.slice().sort(function (a, b) { return a.y - b.y; });
+    for (let i = 0; i < actors.length; i++) actors[i].draw(ctx, game);
+  }
+}
+</script>
+<script>
+/* ---- js/floor.js ---- */
+/* =========================================================================
+   floor.js -- procedural floor layout.
+
+   Rooms are placed on a 9x9 grid by random accretion: a new room may only
+   be attached to a cell that touches exactly one existing room. That keeps
+   the layout a tree (no loops, everything reachable) and produces the
+   branchy shapes Isaac floors have.
+
+   The dead end furthest from the start becomes the boss room; another dead
+   end becomes the treasure room.
+   ========================================================================= */
+
+const FLOOR_GRID = 9;
+
+class FloorMap {
+  constructor(num) {
+    this.num = num;
+    this.rooms = {};        // "gx,gy" -> Room
+    this.list = [];
+    this.start = null;
+    this.boss = null;
+    this.treasure = null;
+  }
+
+  add(room) {
+    this.rooms[room.key] = room;
+    this.list.push(room);
+  }
+
+  at(gx, gy) { return this.rooms[gx + ',' + gy] || null; }
+
+  /* Bounding box of the used part of the grid (for the minimap). */
+  bounds() {
+    let minX = 99, minY = 99, maxX = -99, maxY = -99;
+    for (let i = 0; i < this.list.length; i++) {
+      const r = this.list[i];
+      if (r.gx < minX) minX = r.gx;
+      if (r.gy < minY) minY = r.gy;
+      if (r.gx > maxX) maxX = r.gx;
+      if (r.gy > maxY) maxY = r.gy;
+    }
+    return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+  }
+
+  clearedCount() {
+    let n = 0;
+    for (let i = 0; i < this.list.length; i++) if (this.list[i].cleared) n++;
+    return n;
+  }
+}
+
+function neighbourCount(floor, gx, gy) {
+  let n = 0;
+  for (let d = 0; d < 4; d++) {
+    if (floor.at(gx + DIRS[d].dx, gy + DIRS[d].dy)) n++;
+  }
+  return n;
+}
+
+/* One layout attempt; returns null when the shape is not usable. */
+function tryLayout(num) {
+  const floor = new FloorMap(num);
+  const target = clamp(7 + num * 2 + randInt(0, 2), 7, 18);
+
+  const start = new Room(4, 4, ROOM_START);
+  floor.add(start);
+  floor.start = start;
+
+  let guard = 0;
+  while (floor.list.length < target && guard < 4000) {
+    guard++;
+    const src = choice(floor.list);
+    const d = randInt(0, 3);
+    const nx = src.gx + DIRS[d].dx;
+    const ny = src.gy + DIRS[d].dy;
+    if (nx < 0 || ny < 0 || nx >= FLOOR_GRID || ny >= FLOOR_GRID) continue;
+    if (floor.at(nx, ny)) continue;
+    if (neighbourCount(floor, nx, ny) > 1) continue;   // keeps the map a tree
+    if (Math.random() < 0.3) continue;                 // ragged, branchy shapes
+    floor.add(new Room(nx, ny, ROOM_NORMAL));
+  }
+
+  if (floor.list.length < 6) return null;
+
+  /* Doors between orthogonally adjacent rooms. */
+  for (let i = 0; i < floor.list.length; i++) {
+    const r = floor.list[i];
+    for (let d = 0; d < 4; d++) {
+      r.doors[d] = !!floor.at(r.gx + DIRS[d].dx, r.gy + DIRS[d].dy);
+    }
+  }
+
+  /* Breadth-first distance from the start room. */
+  const distMap = {};
+  distMap[start.key] = 0;
+  const queue = [start];
+  while (queue.length) {
+    const r = queue.shift();
+    for (let d = 0; d < 4; d++) {
+      if (!r.doors[d]) continue;
+      const n = floor.at(r.gx + DIRS[d].dx, r.gy + DIRS[d].dy);
+      if (n && distMap[n.key] === undefined) {
+        distMap[n.key] = distMap[r.key] + 1;
+        queue.push(n);
+      }
+    }
+  }
+  if (Object.keys(distMap).length !== floor.list.length) return null;  // paranoia
+
+  const deadEnds = floor.list.filter(function (r) {
+    return r !== start && r.doors.filter(Boolean).length === 1;
+  }).sort(function (a, b) { return distMap[b.key] - distMap[a.key]; });
+
+  if (deadEnds.length < 2) return null;
+
+  floor.boss = deadEnds[0];
+  floor.boss.type = ROOM_BOSS;
+
+  /* Treasure room: another dead end, as far from the boss as we can get. */
+  const rest = deadEnds.slice(1).filter(function (r) { return distMap[r.key] >= 1; });
+  floor.treasure = rest.length ? rest[Math.floor(rest.length / 2)] : null;
+  if (floor.treasure) floor.treasure.type = ROOM_TREASURE;
+
+  /* Now that types are final, record what is behind each door. */
+  for (let i = 0; i < floor.list.length; i++) {
+    const r = floor.list[i];
+    for (let d = 0; d < 4; d++) {
+      const n = r.doors[d] ? floor.at(r.gx + DIRS[d].dx, r.gy + DIRS[d].dy) : null;
+      r.doorTo[d] = n ? n.type : null;
+    }
+  }
+
+  floor.distances = distMap;
+  return floor;
+}
+
+/* ---- room contents ------------------------------------------------------ */
+
+/* Interior cells that are never blocked, so every door stays reachable. */
+function isLaneCell(col, row) { return col === DOOR_COL || row === DOOR_ROW; }
+
+function nearDoorway(col, row) {
+  const spots = [
+    { c: DOOR_COL, r: 1 }, { c: DOOR_COL, r: ROOM_ROWS - 2 },
+    { c: 1, r: DOOR_ROW }, { c: ROOM_COLS - 2, r: DOOR_ROW }
+  ];
+  for (let i = 0; i < spots.length; i++) {
+    if (Math.abs(col - spots[i].c) <= 1 && Math.abs(row - spots[i].r) <= 1) return true;
+  }
+  return false;
+}
+
+function buildRockLayout() {
+  const rocks = [];
+  const pattern = randInt(0, 4);
+  const put = function (c, r) {
+    if (c < 1 || c > ROOM_COLS - 2 || r < 1 || r > ROOM_ROWS - 2) return;
+    if (isLaneCell(c, r)) return;
+    for (let i = 0; i < rocks.length; i++) if (rocks[i].col === c && rocks[i].row === r) return;
+    rocks.push({ col: c, row: r });
+  };
+
+  if (pattern === 0) {
+    /* open room */
+  } else if (pattern === 1) {
+    /* four pillars */
+    put(4, 2); put(10, 2); put(4, 6); put(10, 6);
+  } else if (pattern === 2) {
+    /* corner clusters */
+    put(2, 2); put(3, 2); put(2, 3);
+    put(12, 2); put(11, 2); put(12, 3);
+    put(2, 6); put(3, 6); put(2, 5);
+    put(12, 6); put(11, 6); put(12, 5);
+  } else if (pattern === 3) {
+    /* two walls flanking the centre */
+    for (let r = 2; r <= 6; r++) { put(5, r); put(9, r); }
+  } else {
+    /* scatter */
+    const n = randInt(3, 7);
+    for (let i = 0; i < n; i++) put(randInt(1, ROOM_COLS - 2), randInt(1, ROOM_ROWS - 2));
+  }
+  return rocks;
+}
+
+function populateRoom(room, floorNum) {
+  if (room.type === ROOM_START) { room.cleared = true; return; }
+
+  if (room.type === ROOM_TREASURE) {
+    room.cleared = true;
+    room.itemDef = null;   // assigned by the game so item rolls stay unique
+    return;
+  }
+
+  if (room.type === ROOM_BOSS) return;  // boss is spawned by the room itself
+
+  room.rocks = buildRockLayout();
+
+  /* Free cells for enemies: no rocks, not next to a doorway, not dead centre. */
+  const free = [];
+  for (let col = 1; col <= ROOM_COLS - 2; col++) {
+    for (let row = 1; row <= ROOM_ROWS - 2; row++) {
+      if (nearDoorway(col, row)) continue;
+      if (Math.abs(col - DOOR_COL) <= 1 && Math.abs(row - DOOR_ROW) <= 1) continue;
+      let blocked = false;
+      for (let i = 0; i < room.rocks.length; i++) {
+        if (room.rocks[i].col === col && room.rocks[i].row === row) { blocked = true; break; }
+      }
+      if (!blocked) free.push({ col: col, row: row });
+    }
+  }
+  shuffle(free);
+
+  const pool = enemyPoolForFloor(floorNum);
+  const count = Math.min(free.length, randInt(2, Math.min(6, 3 + floorNum)));
+  for (let i = 0; i < count; i++) {
+    room.enemyDefs.push({ type: choice(pool), col: free[i].col, row: free[i].row });
+  }
+
+  /* The odd room has a heart lying around. */
+  if (chance(0.16)) {
+    const spot = free[count % Math.max(1, free.length)] || { col: DOOR_COL, row: DOOR_ROW };
+    room.pickups.push(new Pickup((spot.col + 0.5) * TILE, (spot.row + 0.5) * TILE,
+      chance(0.35) ? 'full' : 'half'));
+  }
+}
+
+/* Public entry point: build a complete, populated floor. */
+function generateFloor(num) {
+  let floor = null;
+  for (let attempt = 0; attempt < 80 && !floor; attempt++) floor = tryLayout(num);
+  if (!floor) {
+    /* Extremely unlikely; build a tiny guaranteed-valid fallback line of rooms. */
+    floor = new FloorMap(num);
+    const a = new Room(4, 4, ROOM_START);
+    const b = new Room(5, 4, ROOM_NORMAL);
+    const c = new Room(6, 4, ROOM_BOSS);
+    const t = new Room(4, 3, ROOM_TREASURE);
+    [a, b, c, t].forEach(function (r) { floor.add(r); });
+    a.doors[1] = true; a.doors[0] = true;
+    b.doors[3] = true; b.doors[1] = true;
+    c.doors[3] = true;
+    t.doors[2] = true;
+    a.doorTo[1] = ROOM_NORMAL; a.doorTo[0] = ROOM_TREASURE;
+    b.doorTo[3] = ROOM_START; b.doorTo[1] = ROOM_BOSS;
+    c.doorTo[3] = ROOM_NORMAL;
+    t.doorTo[2] = ROOM_START;
+    floor.start = a; floor.boss = c; floor.treasure = t;
+    floor.distances = { '4,4': 0, '5,4': 1, '6,4': 2, '4,3': 1 };
+  }
+
+  for (let i = 0; i < floor.list.length; i++) populateRoom(floor.list[i], num);
+  return floor;
+}
+</script>
+<script>
+/* ---- js/ui.js ---- */
+/* =========================================================================
+   ui.js -- HUD, minimap, boss bar, toasts and the full-screen states.
+   Everything here draws in *canvas* space (not room space).
+   ========================================================================= */
+
+const UI = {
+
+  /* ---- HUD strip along the top ---------------------------------------- */
+  drawHUD: function (ctx, game) {
+    const p = game.player;
+
+    ctx.fillStyle = '#15121a';
+    ctx.fillRect(0, 0, CANVAS_W, HUD_H);
+    ctx.fillStyle = '#2b2534';
+    ctx.fillRect(0, HUD_H - 3, CANVAS_W, 3);
+
+    /* hearts (6 per row, wraps for big health pools) */
+    const hearts = Math.ceil(p.maxHealth / 2);
+    const size = 22, gap = 26;
+    for (let i = 0; i < hearts; i++) {
+      const col = i % 6, row = Math.floor(i / 6);
+      const remaining = p.health - i * 2;
+      const fill = remaining >= 2 ? 1 : (remaining === 1 ? 0.5 : 0);
+      drawHeart(ctx, 22 + col * gap, 6 + row * 27, size, fill);
+    }
+
+    /* stats */
+    const statY = 26;
+    drawText(ctx, 'DMG ' + p.damage.toFixed(1), 200, statY, { font: '13px "Courier New", monospace', color: '#d8c9a8' });
+    drawText(ctx, 'SPD ' + Math.round(p.speed), 200, statY + 18, { font: '13px "Courier New", monospace', color: '#a8d8c9' });
+    drawText(ctx, 'RATE ' + p.fireRate.toFixed(1), 300, statY, { font: '13px "Courier New", monospace', color: '#c9a8d8' });
+    drawText(ctx, 'RANGE ' + Math.round(p.tearLife * p.shotSpeed), 300, statY + 18, { font: '13px "Courier New", monospace', color: '#a8bcd8' });
+
+    /* floor / room readout */
+    const floor = game.floor;
+    drawText(ctx, 'FLOOR ' + game.floorNum, 480, 26, {
+      font: 'bold 20px "Courier New", monospace', color: '#f0e6d2', align: 'center'
+    });
+    drawText(ctx, 'ROOMS ' + floor.clearedCount() + '/' + floor.list.length, 480, 46, {
+      font: '13px "Courier New", monospace', color: '#8d8496', align: 'center'
+    });
+
+    /* collected items */
+    let ix = 600;
+    for (let i = 0; i < p.items.length && i < 10; i++) {
+      p.items[i].draw(ctx, ix, 30, 26);
+      ix += 30;
+    }
+  },
+
+  /* ---- minimap, floating in the top-right of the play area ------------- */
+  drawMinimap: function (ctx, game) {
+    const floor = game.floor;
+    const b = floor.bounds();
+    const cw = 18, ch = 13, gap = 3;
+    const cols = b.maxX - b.minX + 1;
+    const rows = b.maxY - b.minY + 1;
+    const pad = 8;
+    const w = cols * (cw + gap) - gap + pad * 2;
+    const h = rows * (ch + gap) - gap + pad * 2;
+    const x0 = CANVAS_W - w - 14;
+    const y0 = HUD_H + 14;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,9,13,0.72)';
+    roundRect(ctx, x0, y0, w, h, 6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, x0, y0, w, h, 6);
+    ctx.stroke();
+
+    for (let i = 0; i < floor.list.length; i++) {
+      const r = floor.list[i];
+
+      /* known = visited, or adjacent to somewhere we have been */
+      let known = r.visited;
+      if (!known) {
+        for (let d = 0; d < 4; d++) {
+          if (!r.doors[d]) continue;
+          const n = floor.at(r.gx + DIRS[d].dx, r.gy + DIRS[d].dy);
+          if (n && n.visited) { known = true; break; }
+        }
+      }
+      if (!known) continue;
+
+      const x = x0 + pad + (r.gx - b.minX) * (cw + gap);
+      const y = y0 + pad + (r.gy - b.minY) * (ch + gap);
+      const current = (r === game.room);
+
+      let fill = r.visited ? '#6f6880' : '#33303c';
+      if (current) fill = '#f2ecdc';
+      ctx.fillStyle = fill;
+      ctx.fillRect(x, y, cw, ch);
+
+      if (r.type === ROOM_BOSS) {
+        fillCircle(ctx, x + cw / 2, y + ch / 2, 3.4, current ? '#a01f2c' : '#e04a58');
+      } else if (r.type === ROOM_TREASURE) {
+        fillCircle(ctx, x + cw / 2, y + ch / 2, 3.4, current ? '#9a7c17' : '#f0c53c');
+      } else if (r.type === ROOM_START && !current) {
+        ctx.fillStyle = '#c9c2d6';
+        ctx.fillRect(x + cw / 2 - 2, y + ch / 2 - 2, 4, 4);
+      }
+
+      if (current) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x - 1, y - 1, cw + 2, ch + 2);
+      }
+    }
+    ctx.restore();
+  },
+
+  /* ---- boss health bar -------------------------------------------------- */
+  drawBossBar: function (ctx, boss) {
+    const w = 460, h = 16;
+    const x = (CANVAS_W - w) / 2;
+    const y = CANVAS_H - 34;
+    const pct = clamp(boss.hp / boss.maxHp, 0, 1);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    roundRect(ctx, x - 4, y - 4, w + 8, h + 8, 5);
+    ctx.fill();
+    ctx.fillStyle = '#2a1418';
+    ctx.fillRect(x, y, w, h);
+    const g = ctx.createLinearGradient(x, y, x, y + h);
+    g.addColorStop(0, '#e8505f');
+    g.addColorStop(1, '#8e1c28');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w * pct, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+    drawText(ctx, boss.name, CANVAS_W / 2, y - 8, {
+      font: 'bold 14px "Courier New", monospace', color: '#f0d8d8', align: 'center'
+    });
+    ctx.restore();
+  },
+
+  /* ---- item pickup toast ------------------------------------------------ */
+  drawToast: function (ctx, toast) {
+    const t = clamp(toast.t / 0.35, 0, 1) * clamp(toast.life / 0.5, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = t;
+    const y = CANVAS_H - 96;
+    ctx.fillStyle = 'rgba(8,7,11,0.8)';
+    roundRect(ctx, CANVAS_W / 2 - 190, y - 34, 380, 58, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, CANVAS_W / 2 - 190, y - 34, 380, 58, 8);
+    ctx.stroke();
+    drawText(ctx, toast.name, CANVAS_W / 2, y - 10, {
+      font: 'bold 18px "Courier New", monospace', color: '#f6ecd8', align: 'center'
+    });
+    drawText(ctx, toast.desc, CANVAS_W / 2, y + 12, {
+      font: '14px "Courier New", monospace', color: '#b7aec4', align: 'center'
+    });
+    ctx.restore();
+  },
+
+  /* ---- full-screen overlays -------------------------------------------- */
+  dim: function (ctx, alpha) {
+    ctx.fillStyle = 'rgba(6,5,8,' + alpha + ')';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  },
+
+  drawTitle: function (ctx, game) {
+    const t = game.time;
+    ctx.fillStyle = '#0d0b10';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    /* drifting tears in the background */
+    for (let i = 0; i < 24; i++) {
+      const x = ((i * 137 + t * (18 + (i % 5) * 7)) % (CANVAS_W + 60)) - 30;
+      const y = (i * 71 % CANVAS_H);
+      ctx.globalAlpha = 0.10 + (i % 4) * 0.03;
+      fillCircle(ctx, x, y, 6 + (i % 3) * 3, '#7fd4f0');
+    }
+    ctx.globalAlpha = 1;
+
+    const bob = Math.sin(t * 2) * 4;
+    drawText(ctx, 'THE BINDING OF', CANVAS_W / 2, 150 + bob, {
+      font: 'bold 30px "Courier New", monospace', color: '#b7aec4', align: 'center'
+    });
+    drawText(ctx, 'S A A C', CANVAS_W / 2, 216 + bob, {
+      font: 'bold 76px "Courier New", monospace', color: '#e8404a', align: 'center'
+    });
+    drawText(ctx, 'a small roguelike in a basement', CANVAS_W / 2, 250 + bob, {
+      font: '15px "Courier New", monospace', color: '#6f6880', align: 'center'
+    });
+
+    const lines = [
+      'WASD .............. move',
+      'ARROW KEYS ........ shoot',
+      'P ................. pause      R ..... restart',
+      '',
+      'clear every enemy in a room to open its doors',
+      'find the boss room and kill what lives there'
+    ];
+    for (let i = 0; i < lines.length; i++) {
+      drawText(ctx, lines[i], CANVAS_W / 2, 330 + i * 24, {
+        font: '15px "Courier New", monospace', color: '#8d8496', align: 'center'
+      });
+    }
+
+    if (Math.floor(t * 2) % 2 === 0) {
+      drawText(ctx, 'PRESS ENTER TO BEGIN', CANVAS_W / 2, 530, {
+        font: 'bold 24px "Courier New", monospace', color: '#f0e6d2', align: 'center'
+      });
+    }
+  },
+
+  drawGameOver: function (ctx, game) {
+    this.dim(ctx, 0.78);
+    drawText(ctx, 'YOU DIED', CANVAS_W / 2, 230, {
+      font: 'bold 64px "Courier New", monospace', color: '#e8404a', align: 'center'
+    });
+    drawText(ctx, 'floor ' + game.floorNum + '  ---  ' + game.stats.kills + ' enemies slain  ---  ' +
+      game.stats.rooms + ' rooms cleared', CANVAS_W / 2, 290, {
+      font: '17px "Courier New", monospace', color: '#b7aec4', align: 'center'
+    });
+    if (game.player.items.length) {
+      drawText(ctx, 'items: ' + game.player.items.map(function (i) { return i.name; }).join(', '),
+        CANVAS_W / 2, 322, { font: '14px "Courier New", monospace', color: '#7e7688', align: 'center' });
+    }
+    if (Math.floor(game.time * 2) % 2 === 0) {
+      drawText(ctx, 'PRESS R TO TRY AGAIN', CANVAS_W / 2, 400, {
+        font: 'bold 22px "Courier New", monospace', color: '#f0e6d2', align: 'center'
+      });
+    }
+    drawText(ctx, 'ESC for title screen', CANVAS_W / 2, 440, {
+      font: '14px "Courier New", monospace', color: '#6f6880', align: 'center'
+    });
+  },
+
+  drawWin: function (ctx, game) {
+    this.dim(ctx, 0.74);
+    drawText(ctx, 'FLOOR ' + game.floorNum + ' CLEARED', CANVAS_W / 2, 210, {
+      font: 'bold 52px "Courier New", monospace', color: '#f0c53c', align: 'center'
+    });
+    drawText(ctx, 'THE GUTBAG IS DEAD', CANVAS_W / 2, 258, {
+      font: '20px "Courier New", monospace', color: '#e8dcc0', align: 'center'
+    });
+    drawText(ctx, game.stats.kills + ' enemies slain  ---  ' + game.stats.rooms + ' rooms cleared',
+      CANVAS_W / 2, 300, { font: '16px "Courier New", monospace', color: '#b7aec4', align: 'center' });
+    if (Math.floor(game.time * 2) % 2 === 0) {
+      drawText(ctx, 'PRESS ENTER TO DESCEND TO FLOOR ' + (game.floorNum + 1), CANVAS_W / 2, 388, {
+        font: 'bold 22px "Courier New", monospace', color: '#f0e6d2', align: 'center'
+      });
+    }
+    drawText(ctx, 'R to start a new run    ---    ESC for title screen', CANVAS_W / 2, 432, {
+      font: '14px "Courier New", monospace', color: '#6f6880', align: 'center'
+    });
+  },
+
+  drawPause: function (ctx, game) {
+    this.dim(ctx, 0.62);
+    drawText(ctx, 'PAUSED', CANVAS_W / 2, CANVAS_H / 2 - 10, {
+      font: 'bold 46px "Courier New", monospace', color: '#f0e6d2', align: 'center'
+    });
+    drawText(ctx, 'P to resume    ---    R to restart the run', CANVAS_W / 2, CANVAS_H / 2 + 30, {
+      font: '15px "Courier New", monospace', color: '#8d8496', align: 'center'
+    });
+  }
+};
+</script>
+<script>
+/* ---- js/game.js ---- */
+/* =========================================================================
+   game.js -- game states, the main loop, and all combat resolution.
+
+   States: title -> playing (<-> paused) -> gameover | win
+   The win state is per floor: you can descend into a harder floor with the
+   stats and items you have collected, or start a fresh run.
+   ========================================================================= */
+
+class Game {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.state = 'title';
+    this.time = 0;
+
+    this.floorNum = 1;
+    this.floor = null;
+    this.room = null;
+    this.player = null;
+
+    this.transitionT = 0;
+    this.shakeT = 0;
+    this.shakeMag = 0;
+    this.toast = null;
+    this.bossIntro = 0;
+    this.bossDeathT = 0;
+    this.roomClearT = 0;
+    this.bossReward = null;
+    this.stats = { kills: 0, rooms: 0 };
+
+    this.lastTime = 0;
+    this.loop = this.loop.bind(this);
+  }
+
+  /* ---- run lifecycle --------------------------------------------------- */
+  startRun() {
+    this.player = new Player();
+    this.floorNum = 1;
+    this.stats = { kills: 0, rooms: 0 };
+    this.bossReward = null;
+    this.buildFloor();
+    this.state = 'playing';
+  }
+
+  nextFloor() {
+    this.floorNum++;
+    this.player.heal(2);
+    this.player.invuln = 1.0;
+    this.bossReward = null;
+    this.buildFloor();
+    this.state = 'playing';
+  }
+
+  buildFloor() {
+    this.floor = generateFloor(this.floorNum);
+    this.room = this.floor.start;
+    this.room.visited = true;
+    this.room.spawnContents(this);
+    this.player.x = ROOM_W / 2;
+    this.player.y = ROOM_H / 2;
+    this.player.vx = this.player.vy = 0;
+    this.player.dead = false;
+    Particles.clear();
+    this.toast = null;
+    this.transitionT = 0.35;
+    this.bossIntro = 0;
+    this.bossDeathT = 0;
+    this.roomClearT = 0;
+  }
+
+  showToast(name, desc) {
+    this.toast = { name: name, desc: desc, t: 0, life: 3.0 };
+  }
+
+  shake(mag) {
+    this.shakeMag = Math.max(this.shakeMag, mag);
+    this.shakeT = Math.max(this.shakeT, 0.28);
+  }
+
+  /* ---- room transitions ------------------------------------------------ */
+  changeRoom(dir) {
+    const next = this.floor.at(this.room.gx + DIRS[dir].dx, this.room.gy + DIRS[dir].dy);
+    if (!next) return;
+
+    this.room.projectiles.length = 0;
+    Particles.clear();
+
+    this.room = next;
+    const firstVisit = !next.visited;
+    next.visited = true;
+
+    if (next.type === ROOM_TREASURE && !next.spawned) {
+      next.itemDef = pickItem(this.player.items);
+    }
+    next.spawnContents(this);
+
+    const entry = next.entryPoint(OPPOSITE[dir], this.player.r);
+    this.player.x = entry.x;
+    this.player.y = entry.y;
+    this.player.vx = this.player.vy = 0;
+    this.player.invuln = Math.max(this.player.invuln, 0.6);
+
+    this.transitionT = 0.26;
+    if (next.type === ROOM_BOSS && firstVisit) this.bossIntro = 2.2;
+  }
+
+  /* ---- input for the non-gameplay states -------------------------------- */
+  handleMetaInput() {
+    if (this.state === 'title') {
+      if (Input.pressedAny(['Enter', 'Space'])) this.startRun();
+      return;
+    }
+    if (this.state === 'gameover') {
+      if (Input.pressedAny(['KeyR', 'Enter'])) this.startRun();
+      else if (Input.pressed('Escape')) this.state = 'title';
+      return;
+    }
+    if (this.state === 'win') {
+      if (Input.pressed('Enter')) this.nextFloor();
+      else if (Input.pressed('KeyR')) this.startRun();
+      else if (Input.pressed('Escape')) this.state = 'title';
+      return;
+    }
+    if (this.state === 'paused') {
+      if (Input.pressedAny(['KeyP', 'Escape'])) this.state = 'playing';
+      else if (Input.pressed('KeyR')) this.startRun();
+      return;
+    }
+    /* playing */
+    if (Input.pressedAny(['KeyP', 'Escape'])) this.state = 'paused';
+    else if (Input.pressed('KeyR')) this.startRun();
+  }
+
+  /* ---- update ----------------------------------------------------------- */
+  update(dt) {
+    this.time += dt;
+    this.handleMetaInput();
+
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      if (this.shakeT <= 0) this.shakeMag = 0;
+    }
+    if (this.toast) {
+      this.toast.t += dt;
+      this.toast.life -= dt;
+      if (this.toast.life <= 0) this.toast = null;
+    }
+
+    if (this.state !== 'playing') {
+      Particles.update(dt);
+      return;
+    }
+
+    if (this.bossIntro > 0) this.bossIntro -= dt;
+    if (this.roomClearT > 0) this.roomClearT -= dt;
+
+    /* Freeze the world for the room-entry fade. */
+    if (this.transitionT > 0) {
+      this.transitionT -= dt;
+      Particles.update(dt);
+      return;
+    }
+
+    /* Boss death celebration before the win screen. */
+    if (this.bossDeathT > 0) {
+      this.bossDeathT -= dt;
+      Particles.update(dt);
+      if (Math.random() < 0.4) {
+        Particles.burst(rand(ROOM_W * 0.3, ROOM_W * 0.7), rand(ROOM_H * 0.2, ROOM_H * 0.6),
+          6, '#e8505f', 220, 6);
+      }
+      if (this.bossDeathT <= 0) this.winFloor();
+      return;
+    }
+
+    const room = this.room;
+    const p = this.player;
+
+    p.update(dt, room, this);
+    room.update(dt, this);
+
+    /* --- enemies --- */
+    for (let i = 0; i < room.enemies.length; i++) {
+      room.enemies[i].update(dt, room, this);
+    }
+    this.separateEnemies(room.enemies);
+
+    /* --- projectiles --- */
+    for (let i = room.projectiles.length - 1; i >= 0; i--) {
+      const pr = room.projectiles[i];
+      pr.update(dt, room);
+
+      if (!pr.dead) {
+        if (pr.friendly) {
+          for (let j = 0; j < room.enemies.length; j++) {
+            const e = room.enemies[j];
+            if (e.spawnT > 0) continue;             // still rising out of the floor
+            if (circlesOverlap(pr, e)) {
+              const n = normalizeTo(0, 0, pr.vx, pr.vy);
+              e.hurt(pr.damage, n.x, n.y);
+              Particles.splash(pr.x, pr.y, '#bfefff');
+              pr.dead = true;
+              break;
+            }
+          }
+        } else if (p.invuln <= 0 && circlesOverlap(pr, p)) {
+          if (p.takeDamage(pr.damage, pr.x, pr.y)) this.shake(8);
+          Particles.splash(pr.x, pr.y, pr.color);
+          pr.dead = true;
+        }
+      }
+
+      if (pr.dead) {
+        if (pr.friendly) Particles.splash(pr.x, pr.y, '#9fe4ff');
+        room.projectiles.splice(i, 1);
+      }
+    }
+
+    /* --- contact damage --- */
+    for (let i = 0; i < room.enemies.length; i++) {
+      const e = room.enemies[i];
+      if (e.spawnT > 0) continue;
+      if (circlesOverlap(e, p)) {
+        if (p.takeDamage(e.contactDamage, e.x, e.y)) this.shake(8);
+      }
+    }
+
+    /* --- enemy deaths --- */
+    for (let i = room.enemies.length - 1; i >= 0; i--) {
+      const e = room.enemies[i];
+      if (!e.dead) continue;
+      room.enemies.splice(i, 1);
+      this.stats.kills++;
+      Particles.burst(e.x, e.y, e.isBoss ? 40 : 14, e.color, e.isBoss ? 300 : 190, e.isBoss ? 8 : 5);
+
+      if (e.isBoss) {
+        this.shake(18);
+        this.bossDeathT = 1.5;
+        room.projectiles.length = 0;
+        return;    // stop here; the celebration takes over next frame
+      }
+
+      if (chance(0.05)) room.pickups.push(new Pickup(e.x, e.y, 'full'));
+      else if (chance(0.13)) room.pickups.push(new Pickup(e.x, e.y, 'half'));
+    }
+
+    /* --- pickups --- */
+    for (let i = room.pickups.length - 1; i >= 0; i--) {
+      const pk = room.pickups[i];
+      if (pk.spawnT > 0.25 && circlesOverlap(pk, p)) pk.collect(p, this);
+      if (pk.dead) room.pickups.splice(i, 1);
+    }
+
+    /* --- clearing the room opens the doors --- */
+    if (!room.cleared && room.enemies.length === 0) {
+      room.cleared = true;
+      this.stats.rooms++;
+      this.roomClearT = 0.8;
+      room.projectiles.length = 0;
+    }
+
+    /* --- death --- */
+    if (p.dead) {
+      Particles.burst(p.x, p.y, 22, '#e8404a', 200, 6);
+      this.shake(14);
+      this.state = 'gameover';
+      return;
+    }
+
+    /* --- walking through a door --- */
+    if (room.cleared) {
+      const th = TILE * 0.5;
+      let dir = -1;
+      if (p.y < th) dir = 0;
+      else if (p.x > ROOM_W - th) dir = 1;
+      else if (p.y > ROOM_H - th) dir = 2;
+      else if (p.x < th) dir = 3;
+      if (dir >= 0 && room.doors[dir]) this.changeRoom(dir);
+    }
+
+    Particles.update(dt);
+  }
+
+  /* The boss is dead: hand out a reward and show the floor-clear screen. */
+  winFloor() {
+    const item = pickItem(this.player.items);
+    this.player.addItem(item);
+    this.bossReward = item;
+    this.player.heal(4);
+    if (this.room && !this.room.cleared && this.room.enemies.length === 0) {
+      this.room.cleared = true;
+      this.stats.rooms++;
+    }
+    this.state = 'win';
+  }
+
+  /* Keep enemies from piling into a single point. */
+  separateEnemies(list) {
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i], b = list[j];
+        if (a.isBoss || b.isBoss) continue;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const rr = a.r + b.r;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > 0.0001 && d2 < rr * rr) {
+          const d = Math.sqrt(d2);
+          const push = (rr - d) * 0.5;
+          const nx = dx / d, ny = dy / d;
+          a.x -= nx * push; a.y -= ny * push;
+          b.x += nx * push; b.y += ny * push;
+        }
+      }
+    }
+  }
+
+  /* ---- draw ------------------------------------------------------------- */
+  draw() {
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#08070a';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    if (this.state === 'title') {
+      UI.drawTitle(ctx, this);
+      return;
+    }
+
+    ctx.save();
+    if (this.shakeT > 0) {
+      const m = this.shakeMag * (this.shakeT / 0.28);
+      ctx.translate(rand(-m, m), rand(-m, m));
+    }
+
+    /* --- room --- */
+    ctx.save();
+    ctx.translate(0, HUD_H);
+    ctx.beginPath();
+    ctx.rect(0, 0, ROOM_W, ROOM_H);
+    ctx.clip();
+
+    this.room.drawFloorAndWalls(ctx);
+    this.room.drawEntities(ctx, this);
+    if (!this.player.dead) this.player.draw(ctx);
+    Particles.draw(ctx);
+
+    /* flash when the room clears */
+    if (this.roomClearT > 0) {
+      ctx.fillStyle = 'rgba(255,240,200,' + (this.roomClearT / 0.8 * 0.16).toFixed(3) + ')';
+      ctx.fillRect(0, 0, ROOM_W, ROOM_H);
+    }
+
+    /* fade in on room entry */
+    if (this.transitionT > 0) {
+      ctx.fillStyle = 'rgba(6,5,8,' + clamp(this.transitionT / 0.26, 0, 1).toFixed(3) + ')';
+      ctx.fillRect(0, 0, ROOM_W, ROOM_H);
+    }
+    ctx.restore();
+
+    /* --- overlays --- */
+    UI.drawHUD(ctx, this);
+    UI.drawMinimap(ctx, this);
+
+    const boss = this.room.enemies.find(function (e) { return e.isBoss; });
+    if (boss && boss.spawnT <= 0) UI.drawBossBar(ctx, boss);
+
+    if (this.bossIntro > 0) {
+      const a = clamp(this.bossIntro / 0.6, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = a;
+      drawText(ctx, 'THE GUTBAG', CANVAS_W / 2, HUD_H + 120, {
+        font: 'bold 46px "Courier New", monospace', color: '#e8404a', align: 'center'
+      });
+      ctx.restore();
+    }
+
+    if (this.toast) UI.drawToast(ctx, this.toast);
+
+    if (this.state === 'paused') UI.drawPause(ctx, this);
+    else if (this.state === 'gameover') UI.drawGameOver(ctx, this);
+    else if (this.state === 'win') {
+      UI.drawWin(ctx, this);
+      if (this.bossReward) {
+        drawText(ctx, 'REWARD: ' + this.bossReward.name + ' (' + this.bossReward.desc + ')',
+          CANVAS_W / 2, 340, { font: '16px "Courier New", monospace', color: '#f0c53c', align: 'center' });
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /* ---- main loop --------------------------------------------------------- */
+  loop(ts) {
+    if (!this.lastTime) this.lastTime = ts;
+    /* clamp dt so an alt-tabbed tab doesn't teleport anyone through a wall */
+    const dt = Math.min(0.05, (ts - this.lastTime) / 1000) || 0;
+    this.lastTime = ts;
+
+    this.update(dt);
+    this.draw();
+    Input.endFrame();
+
+    requestAnimationFrame(this.loop);
+  }
+
+  start() {
+    requestAnimationFrame(this.loop);
+  }
+}
+
+/* ---- bootstrap ---------------------------------------------------------- */
+(function () {
+  const canvas = document.getElementById('game');
+  Input.init();
+  const game = new Game(canvas);
+  window.GAME = game;   // handy for poking at things from the console
+  game.start();
+})();
+</script>
+
+<script>
+  /* Hide the focus veil once the page has been clicked or typed into. */
+  (function () {
+    var veil = document.getElementById('veil');
+    function dismiss() {
+      if (!veil.hidden) veil.hidden = true;
+      window.focus();
+    }
+    veil.addEventListener('click', dismiss);
+    window.addEventListener('keydown', dismiss);
+  })();
+</script>

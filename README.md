@@ -16,6 +16,19 @@ If you prefer a local server:
 python3 -m http.server 8000     # then open http://localhost:8000
 ```
 
+### Single-file build
+
+`dist/saac.html` is the whole game — page, styles and all thirteen scripts — inlined into one
+self-contained file with no external requests, for hosting somewhere that wants a single file.
+Regenerate it after changing anything under `js/`:
+
+```bash
+node tools/build-standalone.js
+```
+
+The source of the surrounding page lives in `tools/standalone-shell.html`. Playing locally
+never needs this build — `index.html` is still the normal way in.
+
 ## Controls
 
 | Key | Action |
@@ -68,6 +81,7 @@ js/floor.js         procedural floor layout and room population
 js/ui.js            HUD, minimap, boss bar, title/win/game-over screens
 js/game.js          game states, main loop, all combat resolution
 tests/smoke-test.js headless logic test (see below)
+tools/              single-file build (shell page + bundler) -> dist/saac.html
 ```
 
 ### Floor generation
