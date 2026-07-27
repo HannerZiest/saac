@@ -17,8 +17,8 @@ class Player {
     this.speed = 215;        // px / second
     this.damage = 3.5;       // per tear
     this.fireRate = 2.3;     // tears / second
-    this.shotSpeed = 430;    // px / second
-    this.tearLife = 0.72;    // seconds (== range)
+    this.shotSpeed = 460;    // px / second
+    this.tearLife = 0.85;    // seconds (shotSpeed * tearLife == range in px)
 
     /* --- runtime --- */
     this.vx = 0;
