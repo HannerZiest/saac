@@ -277,8 +277,8 @@ const UI = {
     ctx.globalAlpha = 1;
 
     const bob = Math.sin(t * 2) * 4;
-    drawText(ctx, 'THE BINDING OF', CANVAS_W / 2, 132 + bob, {
-      font: 'bold 28px "Courier New", monospace', color: '#b7aec4', align: 'center'
+    drawText(ctx, 'A DESCENT IN SIX FLOORS', CANVAS_W / 2, 132 + bob, {
+      font: 'bold 24px "Courier New", monospace', color: '#b7aec4', align: 'center'
     });
     drawText(ctx, 'S A A C', CANVAS_W / 2, 200 + bob, {
       font: 'bold 76px "Courier New", monospace', color: '#e8404a', align: 'center', glow: '#e8404a'

@@ -1,4 +1,4 @@
-<title>The Binding of Saac</title>
+<title>SAAC</title>
 
 <style>
   /* ---------------------------------------------------------------
@@ -186,13 +186,14 @@
 
 <div class="wrap">
   <header>
-    <p class="eyebrow">Procedurally generated basement</p>
-    <h1><span class="of">The Binding of</span><em>SAAC</em></h1>
+    <p class="eyebrow">Procedurally generated roguelike</p>
+    <h1><span class="of">A descent in six floors</span><em>SAAC</em></h1>
     <div class="rule"></div>
     <p class="flavor">
       Every floor is dealt fresh: rooms grow outward from where you start, doors bolt shut
       behind you until the room is empty, and the furthest dead end is where the boss waits.
-      Clear it and you can go deeper with whatever you picked up on the way down.
+      Beat it and the reward drops at your feet &mdash; take it, rob the shop, mind who you
+      shoot, and go down when you feel like it.
     </p>
   </header>
 
@@ -6326,8 +6327,8 @@ const UI = {
     ctx.globalAlpha = 1;
 
     const bob = Math.sin(t * 2) * 4;
-    drawText(ctx, 'THE BINDING OF', CANVAS_W / 2, 132 + bob, {
-      font: 'bold 28px "Courier New", monospace', color: '#b7aec4', align: 'center'
+    drawText(ctx, 'A DESCENT IN SIX FLOORS', CANVAS_W / 2, 132 + bob, {
+      font: 'bold 24px "Courier New", monospace', color: '#b7aec4', align: 'center'
     });
     drawText(ctx, 'S A A C', CANVAS_W / 2, 200 + bob, {
       font: 'bold 76px "Courier New", monospace', color: '#e8404a', align: 'center', glow: '#e8404a'
