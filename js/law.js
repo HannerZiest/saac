@@ -6,29 +6,28 @@
    door bursts open: police come through it, and your wanted level climbs.
 
    Wanted level is five stars in the corner of the HUD. It decays on its
-   own, and while it is up, every ten seconds each star is a 7.5% chance
-   that a squad kicks in the door of whatever room you are standing in.
+   own, and the dice are rolled once per room you walk into: each star is a
+   2.5% chance that a squad kicks the door in behind you.
    ========================================================================= */
 
 const WANTED_MAX = 5;
-const WANTED_ROLL_PERIOD = 10;      // seconds between spawn rolls
-const WANTED_CHANCE_PER_STAR = 0.075;
-const WANTED_DECAY_TIME = 42;       // seconds of good behaviour per star
+const WANTED_CHANCE_PER_STAR = 0.025;   // per star, rolled once per room
+const WANTED_DECAY_TIME = 40;           // seconds of good behaviour per star
 
 class Wanted {
   constructor() {
     this.stars = 0;
     this.decay = WANTED_DECAY_TIME;
-    this.roll = WANTED_ROLL_PERIOD;
     this.flash = 0;
     this.lastGain = 0;
+    this.copHeatRoom = null;    // cop kills raise the heat once per room, not once per cop
   }
 
   reset() {
     this.stars = 0;
     this.decay = WANTED_DECAY_TIME;
-    this.roll = WANTED_ROLL_PERIOD;
     this.flash = 0;
+    this.copHeatRoom = null;
   }
 
   /* Commit a crime. `heatResist` from items can let one slide. */
@@ -43,23 +42,32 @@ class Wanted {
     return this.stars > before;
   }
 
+  /* Killing officers is its own crime, but a firefight is one incident:
+     only the first body in a given room counts. */
+  copKill(game) {
+    const key = game.room ? game.room.key : 'none';
+    if (this.copHeatRoom === key) return false;
+    this.copHeatRoom = key;
+    return this.crime(1, game);
+  }
+
+  /* The only thing that happens on a clock is cooling off. */
   update(dt, game) {
     if (this.flash > 0) this.flash -= dt;
-    if (this.stars <= 0) { this.roll = WANTED_ROLL_PERIOD; return; }
-
+    if (this.stars <= 0) return;
     this.decay -= dt;
     if (this.decay <= 0) {
       this.decay = WANTED_DECAY_TIME;
       this.stars--;
     }
+  }
 
-    this.roll -= dt;
-    if (this.roll <= 0) {
-      this.roll = WANTED_ROLL_PERIOD;
-      if (chance(this.stars * WANTED_CHANCE_PER_STAR)) {
-        game.spawnPoliceSquad(this.stars >= 4 ? 4 : (this.stars >= 2 ? 3 : 2), 'patrol');
-      }
-    }
+  /* Rolled once, on walking into a room. */
+  rollForRoom(game) {
+    if (this.stars <= 0) return false;
+    if (!chance(this.stars * WANTED_CHANCE_PER_STAR)) return false;
+    game.spawnPoliceSquad(this.stars >= 4 ? 4 : 3, 'patrol');
+    return true;
   }
 }
 
@@ -159,12 +167,12 @@ class Police extends Enemy {
     });
     this.isPolice = true;
     this.cd = rand(0.4, 1.2);
-    this.fireRate = 2.3;            // same as the player's base
+    this.fireRate = 0.77;           // about a third of the player's rate
     this.preferred = 190;
     this.muzzle = 0;
   }
 
-  onDeath(game) { game.witnessCrime(this, 'copkill'); }
+  onDeath(game) { if (game) game.witnessCrime(this, 'copkill'); }
 
   behave(dt, room, game) {
     const p = game.player;
@@ -234,21 +242,13 @@ class Swat extends Police {
     this.r = 18;
     this.maxHp = 26 + f * 3; this.hp = this.maxHp;
     this.speed = 96;
-    this.name = 'Riot Officer';
+    this.name = 'Heavy Officer';
     this.color = '#232a3a';
     this.baseColor = '#232a3a';
-    this.fireRate = 1.3;
+    this.fireRate = 0.43;
     this.preferred = 150;
     this.knockResist = 0.7;
     this.facing = 0;
-  }
-
-  blocks(px, py) {
-    const a = Math.atan2(py - this.y, px - this.x);
-    let d = a - this.facing;
-    while (d > Math.PI) d -= 6.283;
-    while (d < -Math.PI) d += 6.283;
-    return Math.abs(d) < 1.0;
   }
 
   behave(dt, room, game) {
@@ -278,19 +278,14 @@ class Swat extends Police {
 
   drawBody(ctx, game) {
     super.drawBody(ctx, game);
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.rotate(this.facing);
-    const g = ctx.createLinearGradient(this.r * 0.4, 0, this.r * 1.6, 0);
-    g.addColorStop(0, 'rgba(200,220,255,0.5)');
-    g.addColorStop(1, 'rgba(120,150,190,0.75)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, this.r + 10, -1.0, 1.0);
-    ctx.arc(0, 0, this.r + 3, 1.0, -1.0, true);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#1a2030'; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.restore();
+    /* heavier vest and a helmet, but nothing to hide behind */
+    ctx.fillStyle = 'rgba(30,38,54,0.95)';
+    roundRect(ctx, this.x - 13, this.y - 1, 26, 15, 5); ctx.fill();
+    ctx.strokeStyle = 'rgba(150,170,205,0.5)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, this.x - 13, this.y - 1, 26, 15, 5); ctx.stroke();
+    ctx.fillStyle = 'rgba(190,210,245,0.35)';
+    ctx.fillRect(this.x - 13, this.y + 4, 26, 2);
   }
 }
 

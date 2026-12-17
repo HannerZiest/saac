@@ -27,6 +27,7 @@ class Game {
     this.roomClearT = 0;
     this.stats = { kills: 0, rooms: 0, coins: 0, crimes: 0, floors: 0 };
     this.pendingPortal = null;
+    this.charIndex = 0;
 
     this.lastTime = 0;
     this.loop = this.loop.bind(this);
@@ -34,8 +35,8 @@ class Game {
   }
 
   /* ---- run lifecycle --------------------------------------------------- */
-  startRun() {
-    this.player = new Player();
+  startRun(character) {
+    this.player = new Player(character || characterAt(this.charIndex));
     this.floorNum = 1;
     this.stats = { kills: 0, rooms: 0, coins: 0, crimes: 0, floors: 0 };
     this.wanted.reset();
@@ -99,6 +100,7 @@ class Game {
   /* ---- items ------------------------------------------------------------ */
   giveItem(item, source) {
     this.player.addItem(item, this);
+    Music.sting('item');
     this.showToast(item.name, item.desc, item.flavor);
     Particles.burst(source ? source.x : this.player.x, source ? source.y : this.player.y,
       22, item.color, 210, 5, { glow: true });
@@ -145,6 +147,7 @@ class Game {
       this.room.breakRockAt(x, y, radius * 0.75);
       if (this.room.revealSecretFrom(x, y, radius, this.floor)) {
         this.banner('A WAY THROUGH', 'something was behind that wall', '#b47aff');
+        Music.sting('secret');
       }
     }
     Renderer.addLight(x, y, radius * 3, color, 1);
@@ -188,22 +191,27 @@ class Game {
     }
   }
 
-  /* ---- crime and punishment --------------------------------------------- */
+  /* ---- crime and punishment ---------------------------------------------
+     One incident, one star. Grazing a bystander and finishing it off is the
+     same incident; so is a whole firefight with one squad. Stars only pile
+     up if you keep starting new trouble. */
   witnessCrime(entity, kind) {
     this.stats.crimes++;
     switch (kind) {
       case 'assault':
         if (this.wanted.crime(1, this)) {
           this.banner('WANTED', 'somebody saw that', '#ffd24a');
+          Music.sting('wanted');
         }
         this.spawnPoliceSquad(randInt(3, 4), 'called');
         break;
       case 'murder':
-        this.wanted.crime(1, this);
+        /* the star was already taken when you shot it -- this just makes it
+           worse for everyone involved */
         this.showToast('THAT WAS A BYSTANDER', 'the stars in the corner are yours now');
         break;
       case 'copkill':
-        this.wanted.crime(1, this);
+        this.wanted.copKill(this);
         break;
       case 'theft':
         this.wanted.crime(2, this);
@@ -297,10 +305,11 @@ class Game {
     this.player.onRoomEnter();
 
     this.transitionT = 0.26;
+    this.wanted.rollForRoom(this);
     if (firstVisit) {
       if (next.type === ROOM_BOSS) {
         const b = next.enemies.find(function (e) { return e.isBoss; });
-        if (b) this.banner(b.title, b.subtitle, '#e8404a');
+        if (b) { this.banner(b.title, b.subtitle, '#e8404a'); Music.sting('boss'); }
       } else if (next.type === ROOM_SECRET) {
         this.banner('SECRET ROOM', 'nobody has been in here', '#b47aff');
       } else if (next.type === ROOM_SHOP) {
@@ -383,13 +392,23 @@ class Game {
 
   /* ---- meta input -------------------------------------------------------- */
   handleMetaInput() {
+    if (Input.pressed('KeyM')) {
+      const muted = Music.toggleMute();
+      this.showToast(muted ? 'MUSIC OFF' : 'MUSIC ON', 'press M again');
+    }
     if (Input.pressed('KeyF')) {
       const q = Renderer.toggleQuality();
       this.showToast('LIGHTING: ' + q.toUpperCase(), q === 'high' ? 'full dynamic lighting' : 'flat, for slower machines');
     }
     switch (this.state) {
       case 'title':
-        if (Input.pressedAny(['Enter', 'Space'])) this.startRun();
+        if (Input.pressedAny(['ArrowLeft', 'KeyA'])) {
+          this.charIndex = (this.charIndex + CHARACTERS.length - 1) % CHARACTERS.length;
+        } else if (Input.pressedAny(['ArrowRight', 'KeyD'])) {
+          this.charIndex = (this.charIndex + 1) % CHARACTERS.length;
+        } else if (Input.pressedAny(['Enter', 'Space'])) {
+          this.startRun();
+        }
         return;
       case 'gameover':
         if (Input.pressedAny(['KeyR', 'Enter'])) this.startRun();
@@ -414,6 +433,10 @@ class Game {
   update(dt) {
     this.time += dt;
     this.handleMetaInput();
+
+    /* the orchestra follows you from room to room */
+    Music.setTrack(Music.trackForRoom(this));
+    Music.update(this);
 
     if (this.shakeT > 0) { this.shakeT -= dt; if (this.shakeT <= 0) this.shakeMag = 0; }
     if (this.toast) {
@@ -454,6 +477,9 @@ class Game {
     /* --- projectiles --- */
     for (let i = room.projectiles.length - 1; i >= 0; i--) {
       const pr = room.projectiles[i];
+      /* an explosion partway through this loop clears incoming fire out of
+         the same array, so the index can fall off the end under us */
+      if (!pr) continue;
       pr.update(dt, room, this);
 
       if (!pr.dead && pr.friendly) {
@@ -508,11 +534,14 @@ class Game {
 
     /* --- shells, beams, bombs --- */
     for (let i = room.shells.length - 1; i >= 0; i--) {
-      room.shells[i].update(dt, room, this);
-      if (room.shells[i].dead) room.shells.splice(i, 1);
+      const sh = room.shells[i];
+      if (!sh) continue;
+      sh.update(dt, room, this);
+      if (sh.dead) room.shells.splice(i, 1);
     }
     for (let i = room.beams.length - 1; i >= 0; i--) {
       const b = room.beams[i];
+      if (!b) continue;
       b.update(dt);
       if (b.firing) {
         if (b.friendly) {
@@ -536,8 +565,10 @@ class Game {
       if (b.dead) room.beams.splice(i, 1);
     }
     for (let i = room.bombs.length - 1; i >= 0; i--) {
-      room.bombs[i].update(dt, room, this);
-      if (room.bombs[i].dead) room.bombs.splice(i, 1);
+      const bm = room.bombs[i];
+      if (!bm) continue;
+      bm.update(dt, room, this);
+      if (bm.dead) room.bombs.splice(i, 1);
     }
 
     /* --- contact damage --- */
@@ -606,12 +637,14 @@ class Game {
       Particles.gibs(p.x, p.y, 18, '#e8404a');
       Particles.burst(p.x, p.y, 24, '#e8404a', 210, 6);
       this.shake(16);
+      Music.sting('death');
       this.state = 'gameover';
       return;
     }
 
     /* --- trapdoor and portals --- */
     if (room.trapdoor && dist(p.x, p.y, room.trapdoor.x, room.trapdoor.y) < 24) {
+      Music.sting('descend');
       this.descend();
       return;
     }
