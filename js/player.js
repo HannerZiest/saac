@@ -7,7 +7,7 @@
    ========================================================================= */
 
 class Player {
-  constructor() {
+  constructor(character) {
     this.x = ROOM_W / 2;
     this.y = ROOM_H / 2;
     this.r = 15;
@@ -16,8 +16,8 @@ class Player {
     this.maxHealth = 6;
     this.health = 6;
     this.speed = 215;
-    this.damage = 3.5;
-    this.fireRate = 2.3;
+    this.damage = 4;
+    this.fireRate = 2.45;
     this.shotSpeed = 460;
     this.tearLife = 0.85;
     this.tearSize = 1;
@@ -30,6 +30,7 @@ class Player {
     };
 
     /* --- consumables and meta --- */
+    this.soulHearts = 0;
     this.coins = 0;
     this.bombs = 1;
     this.bombPower = 1;
@@ -58,6 +59,12 @@ class Player {
     this.items = [];
     this.dead = false;
     this.hurtFlash = 0;
+
+    /* --- who this run is --- */
+    this.findsSecrets = false;
+    this.character = character || CHARACTERS[0];
+    this.character.apply(this);
+    this.health = Math.min(this.health, this.maxHealth);
   }
 
   addItem(item, game) {
@@ -72,6 +79,10 @@ class Player {
   }
 
   heal(amount) { this.health = Math.min(this.maxHealth, this.health + amount); }
+
+  /* Soul hearts sit on top of your red ones: they soak damage first, they
+     are not capped by max health, and nothing refills them but more souls. */
+  addSoul(amount) { this.soulHearts = Math.min(SOUL_MAX, this.soulHearts + amount); }
 
   addCoins(n) { this.coins = Math.min(99, this.coins + n); }
 
@@ -89,9 +100,23 @@ class Player {
       return false;
     }
 
+    /* soul hearts take the hit before your own health does */
+    if (this.soulHearts > 0) {
+      const soaked = Math.min(this.soulHearts, amount);
+      this.soulHearts -= soaked;
+      amount -= soaked;
+      if (game) Particles.burst(this.x, this.y, 10, '#8fb8ff', 190, 5, { glow: true });
+    }
+    if (amount <= 0) {
+      this.invuln = 1.25;
+      this.hurtFlash = 0.35;
+      return true;
+    }
+
     this.health -= amount;
-    this.invuln = 1.1;
+    this.invuln = 1.25;
     this.hurtFlash = 0.35;
+    Music.sting('hurt');
     if (fromX !== undefined) {
       const n = normalizeTo(fromX, fromY, this.x, this.y);
       this.vx += n.x * 260;
@@ -303,7 +328,7 @@ class Player {
     }
 
     /* body */
-    const skin = this.hurtFlash > 0 ? '#ffb0b0' : '#f2d5b8';
+    const skin = this.hurtFlash > 0 ? '#ffb0b0' : shade(this.character.skin, -12);
     ctx.save();
     const bg = ctx.createLinearGradient(this.x - 10, this.y, this.x + 10, this.y + 16);
     bg.addColorStop(0, shade(skin, 18));
@@ -315,7 +340,9 @@ class Player {
 
     /* head */
     const hy = this.y - 9 + bob;
-    fillOrb(ctx, this.x, hy, 14, this.hurtFlash > 0 ? '#ffc4c4' : '#ffe3c4', { glossA: 0.3 });
+    fillOrb(ctx, this.x, hy, 14, this.hurtFlash > 0 ? '#ffc4c4' : this.character.skin,
+      { glossA: 0.3 });
+    if (this.character.cap) this.character.cap(ctx, this.x, hy, game.time);
 
     const d = DIRS[this.facing];
     const ex = d.dx * 3.2, ey = d.dy * 2.6;

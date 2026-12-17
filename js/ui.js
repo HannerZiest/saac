@@ -19,11 +19,20 @@ const UI = {
 
     /* hearts */
     const hearts = Math.ceil(p.maxHealth / 2);
-    for (let i = 0; i < hearts && i < 12; i++) {
-      const col = i % 6, row = Math.floor(i / 6);
+    const souls = Math.ceil(p.soulHearts / 2);
+    let slot = 0;
+    for (let i = 0; i < hearts && slot < 12; i++, slot++) {
+      const col = slot % 6, row = Math.floor(slot / 6);
       const remaining = p.health - i * 2;
       const fill = remaining >= 2 ? 1 : (remaining === 1 ? 0.5 : 0);
       drawHeart(ctx, 22 + col * 26, 5 + row * 27, 21, fill);
+    }
+    /* soul hearts sit to the right of the red ones, in blue */
+    for (let i = 0; i < souls && slot < 12; i++, slot++) {
+      const col = slot % 6, row = Math.floor(slot / 6);
+      const remaining = p.soulHearts - i * 2;
+      const fill = remaining >= 2 ? 1 : (remaining === 1 ? 0.5 : 0);
+      drawHeart(ctx, 22 + col * 26, 5 + row * 27, 21, fill, '#7fa8f0');
     }
 
     /* coins + bombs */
@@ -117,7 +126,8 @@ const UI = {
 
     for (let i = 0; i < floor.list.length; i++) {
       const r = floor.list[i];
-      if (r.type === ROOM_SECRET && !r.discovered && !r.mapped) continue;
+      if (r.type === ROOM_SECRET && !r.discovered && !r.mapped &&
+          !game.player.findsSecrets) continue;
 
       let known = r.visited || r.mapped;
       if (!known) {
@@ -276,33 +286,77 @@ const UI = {
     }
     ctx.globalAlpha = 1;
 
-    const bob = Math.sin(t * 2) * 4;
-    drawText(ctx, 'A DESCENT IN SIX FLOORS', CANVAS_W / 2, 132 + bob, {
-      font: 'bold 24px "Courier New", monospace', color: '#b7aec4', align: 'center'
+    const bob = Math.sin(t * 2) * 3;
+    drawText(ctx, 'A DESCENT IN SIX FLOORS', CANVAS_W / 2, 64 + bob, {
+      font: 'bold 18px "Courier New", monospace', color: '#b7aec4', align: 'center'
     });
-    drawText(ctx, 'S A A C', CANVAS_W / 2, 200 + bob, {
-      font: 'bold 76px "Courier New", monospace', color: '#e8404a', align: 'center', glow: '#e8404a'
+    drawText(ctx, 'S A A C', CANVAS_W / 2, 124 + bob, {
+      font: 'bold 64px "Courier New", monospace', color: '#e8404a', align: 'center', glow: '#e8404a'
     });
-    drawText(ctx, 'six floors. everything down there is hungry.', CANVAS_W / 2, 234 + bob, {
-      font: 'italic 15px Georgia, serif', color: '#6f6880', align: 'center'
+
+    /* ---- who you are taking down there ---- */
+    const cx = CANVAS_W / 2, cy = 268;
+    const current = characterAt(game.charIndex);
+
+    for (let off = -2; off <= 2; off++) {
+      const c = characterAt(game.charIndex + off);
+      const x = cx + off * 128;
+      const sel = off === 0;
+      const s = sel ? 1.5 : 0.85;
+      ctx.save();
+      ctx.globalAlpha = sel ? 1 : 0.35 - Math.abs(off) * 0.08;
+      if (sel) {
+        const g = ctx.createRadialGradient(x, cy, 6, x, cy, 72);
+        g.addColorStop(0, rgba(c.accent, 0.3));
+        g.addColorStop(1, rgba(c.accent, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(x - 80, cy - 80, 160, 160);
+      }
+      drawCharacterPortrait(ctx, c, x, cy + (sel ? Math.sin(t * 3) * 3 : 0), s, t);
+      ctx.restore();
+    }
+
+    /* the arrows either side */
+    const pulse = 0.45 + Math.sin(t * 5) * 0.2;
+    drawText(ctx, '<', cx - 290, cy + 12, {
+      font: 'bold 34px "Courier New", monospace', color: rgba('#f0e6d2', pulse), align: 'center'
+    });
+    drawText(ctx, '>', cx + 290, cy + 12, {
+      font: 'bold 34px "Courier New", monospace', color: rgba('#f0e6d2', pulse), align: 'center'
+    });
+
+    drawText(ctx, current.name, cx, 362, {
+      font: 'bold 30px "Courier New", monospace', color: current.accent,
+      align: 'center', glow: current.accent
+    });
+    drawText(ctx, current.title, cx, 386, {
+      font: 'italic 15px Georgia, serif', color: '#8d8496', align: 'center'
+    });
+    const blurb = wrapLines(ctx, current.blurb, 560, '14px "Courier New", monospace');
+    for (let i = 0; i < blurb.length; i++) {
+      drawText(ctx, blurb[i], cx, 414 + i * 19, {
+        font: '14px "Courier New", monospace', color: '#b7aec4', align: 'center'
+      });
+    }
+
+    drawText(ctx, 'A / D  or  < >   choose', cx, 474, {
+      font: '13px "Courier New", monospace', color: '#6f6880', align: 'center'
     });
 
     const lines = [
-      'WASD move          ARROWS shoot          E bomb',
-      'SHIFT steal        P pause       R restart       F graphics',
-      '',
-      'clear a room to open its doors. bomb walls that look suspicious.',
+      'WASD move      ARROWS shoot      E bomb      SHIFT steal      F graphics',
+      'clear a room to open its doors. cracked walls are worth a bomb.',
       'do not shoot the ones that are not fighting back.'
     ];
     for (let i = 0; i < lines.length; i++) {
-      drawText(ctx, lines[i], CANVAS_W / 2, 310 + i * 24, {
-        font: '14px "Courier New", monospace', color: '#8d8496', align: 'center'
+      drawText(ctx, lines[i], cx, 518 + i * 20, {
+        font: '13px "Courier New", monospace', color: '#6f6880', align: 'center'
       });
     }
 
     if (Math.floor(t * 2) % 2 === 0) {
-      drawText(ctx, 'PRESS ENTER TO BEGIN', CANVAS_W / 2, 520, {
-        font: 'bold 24px "Courier New", monospace', color: '#f0e6d2', align: 'center'
+      drawText(ctx, 'PRESS ENTER TO BEGIN', cx, 600, {
+        font: 'bold 22px "Courier New", monospace', color: '#f0e6d2', align: 'center'
       });
     }
   },
