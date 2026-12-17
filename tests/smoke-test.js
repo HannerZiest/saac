@@ -20,7 +20,7 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 const FILES = [
-  'utils.js', 'themes.js', 'render.js', 'input.js', 'particles.js',
+  'utils.js', 'audio.js', 'characters.js', 'themes.js', 'render.js', 'input.js', 'particles.js',
   'projectile.js', 'items.js', 'pickups.js', 'player.js', 'enemies.js',
   'hazards.js', 'law.js', 'bosses.js', 'npcs.js', 'room.js', 'floor.js',
   'ui.js', 'game.js'
@@ -63,6 +63,12 @@ sandbox.window = sandbox;
 sandbox.window.addEventListener = function (type, fn) {
   (listeners[type] = listeners[type] || []).push(fn);
 };
+sandbox.window.removeEventListener = function (type, fn) {
+  const list = listeners[type];
+  if (!list) return;
+  const i = list.indexOf(fn);
+  if (i !== -1) list.splice(i, 1);
+};
 
 vm.createContext(sandbox);
 FILES.forEach(function (f) {
@@ -80,7 +86,7 @@ vm.runInContext(
   ' ROOM_DEVIL, ROOM_ANGEL, THEMES, themeForFloor,' +
   ' generateFloor, makeEnemy, makeBoss, enemyPoolForFloor, Input, Pickup, Projectile,' +
   ' Trapdoor, Portal, Room, Spikes, Pit, FirePit, ITEMS, ITEMS_BY_ID, pickItem, Police, Innocent, Wanted,' +
-  ' WANTED_MAX, WANTED_CHANCE_PER_STAR, WANTED_ROLL_PERIOD, Particles, Renderer };',
+  ' WANTED_MAX, WANTED_CHANCE_PER_STAR, Particles, Renderer, Swat, SOUL_MAX, CHARACTERS, characterAt, Music, Player };',
   sandbox, { filename: 'test-exports' });
 
 const G = sandbox.GAME;
@@ -96,7 +102,9 @@ function ok(cond, label) {
 function section(name) { console.log('\n== ' + name); }
 
 function key(type, code) {
-  (listeners[type] || []).forEach(function (fn) {
+  /* dispatch over a copy, the way a browser does: a listener that removes
+     itself mid-dispatch must not make the next one get skipped */
+  (listeners[type] || []).slice().forEach(function (fn) {
     fn({ code: code, repeat: false, preventDefault: function () {} });
   });
 }
@@ -528,36 +536,107 @@ section('bystanders and the police');
   const copsBefore = G.room.enemies.filter(function (e) { return e.isPolice; }).length;
   bystander.hurt(1, 0, 0, G);
   frame(2);
-  ok(G.wanted.stars > starsBefore, 'shooting a bystander makes you wanted');
+  ok(G.wanted.stars === starsBefore + 1, 'shooting a bystander costs exactly one star');
   const cops = G.room.enemies.filter(function (e) { return e.isPolice; });
   ok(cops.length - copsBefore >= 3 && cops.length - copsBefore <= 4,
     'three or four officers answer the call');
   ok(cops.every(function (c) { return c.countsForClear === false; }),
     'the police do not block clearing the room');
+  ok(cops.every(function (c) { return typeof c.blocks !== 'function'; }),
+    'no officer carries a shield any more');
+
+  /* finishing off the same bystander is the same incident, not a new one */
+  const afterAssault = G.wanted.stars;
+  bystander.hurt(9999, 0, 0, G);
+  frame(2);
+  ok(G.wanted.stars === afterAssault, 'finishing it off does not cost a second star');
+
   if (cops.length) {
-    ok(Math.abs(cops[0].fireRate - 2.3) < 0.01, "the police shoot at the player's base fire rate");
+    ok(Math.abs(cops[0].fireRate - 2.3 / 3) < 0.02,
+      "the police shoot at a third of the player's base fire rate");
+    /* a whole firefight is one incident however many officers fall */
     const starsNow = G.wanted.stars;
     cops[0].hurt(99999, 0, 0, G);
     frame(2);
-    ok(G.wanted.stars > starsNow, 'killing an officer raises the heat further');
+    ok(G.wanted.stars === starsNow + 1, 'killing an officer raises the heat once');
+    const afterFirst = G.wanted.stars;
+    for (let i = 1; i < cops.length; i++) { cops[i].hurt(99999, 0, 0, G); }
+    frame(2);
+    ok(G.wanted.stars === afterFirst, 'the rest of the squad is the same incident');
   }
 
   /* the five-star cap and the slow cool-down */
   for (let i = 0; i < 10; i++) G.wanted.crime(1, G);
   ok(G.wanted.stars === S.WANTED_MAX, 'the wanted level caps at five stars');
-  ok(S.WANTED_MAX === 5 && Math.abs(S.WANTED_CHANCE_PER_STAR - 0.075) < 1e-9 &&
-    S.WANTED_ROLL_PERIOD === 10, 'the odds are 7.5% per star every ten seconds');
+  ok(S.WANTED_MAX === 5 && Math.abs(S.WANTED_CHANCE_PER_STAR - 0.025) < 1e-9,
+    'the odds are 2.5% per star');
+  ok(G.wanted.rollForRoom && typeof G.wanted.rollForRoom === 'function',
+    'patrols are rolled per room, not on a clock');
 
   const before = G.wanted.stars;
   G.wanted.update(60, G);        // a minute of lying low
   ok(G.wanted.stars < before, 'the wanted level cools off over time');
 
-  /* with no stars nobody comes looking */
+  /* the roll happens once on walking in, and never at zero stars */
   G.wanted.stars = 0;
-  G.wanted.roll = S.WANTED_ROLL_PERIOD;
-  const quietRoom = G.room.enemies.length;
-  for (let i = 0; i < 40; i++) G.wanted.update(1, G);
-  ok(G.room.enemies.length === quietRoom, 'at zero stars the police never show up');
+  const quiet = G.room.enemies.length;
+  for (let i = 0; i < 200; i++) G.wanted.rollForRoom(G);
+  ok(G.room.enemies.length === quiet, 'at zero stars the police never show up');
+
+  /* and with stars up, 200 rolls at 2.5% a star should bring somebody */
+  G.wanted.stars = 5;
+  let brought = 0;
+  for (let i = 0; i < 300; i++) {
+    G.room.enemies.length = 0;
+    if (G.wanted.rollForRoom(G)) brought++;
+  }
+  ok(brought > 10 && brought < 120, 'five stars pulls a patrol now and then, not constantly');
+  G.room.enemies.length = 0;
+  G.wanted.stars = 0;
+}
+
+/* ---- 10b. soul hearts --------------------------------------------------- */
+section('soul hearts');
+{
+  G.startRun();
+  settle();
+  const p = G.player;
+  p.invuln = 0;
+  p.health = p.maxHealth;
+  p.soulHearts = 0;
+
+  p.addSoul(2);
+  ok(p.soulHearts === 2, 'a soul heart stacks on top of your red ones');
+  ok(p.health === p.maxHealth, 'it does not touch your red health');
+
+  p.takeDamage(1, 0, 0, G);
+  ok(p.soulHearts === 1, 'damage eats the soul heart first');
+  ok(p.health === p.maxHealth, 'red health is untouched while souls remain');
+
+  p.invuln = 0;
+  p.takeDamage(2, 0, 0, G);
+  ok(p.soulHearts === 0, 'the soul heart is spent');
+  ok(p.health === p.maxHealth - 1, 'the overflow carries into red health');
+
+  p.soulHearts = 0;
+  for (let i = 0; i < 20; i++) p.addSoul(2);
+  ok(p.soulHearts === S.SOUL_MAX, 'soul hearts cap out');
+
+  /* tinted rocks hand them out */
+  p.soulHearts = 0;
+  const room = G.room;
+  room.rocks = [{ col: 5, row: 4, tinted: true }];
+  room.invalidate();
+  const pickupsBefore = room.pickups.length;
+  room.breakRockAt(5.5 * S.TILE, 4.5 * S.TILE, 40);
+  ok(room.rocks.length === 0, 'the tinted rock breaks like any other');
+  ok(room.pickups.length === pickupsBefore + 1, 'and leaves something behind');
+  const dropped = room.pickups[room.pickups.length - 1];
+  ok(dropped.kind === 'soul', 'what it leaves is a soul heart');
+  dropped.spawnT = 1;
+  p.x = dropped.x; p.y = dropped.y;
+  frame(3);
+  ok(p.soulHearts === 2, 'and it can be picked up');
 }
 
 /* ---- 11. bombs, rocks and secret rooms ----------------------------------- */
@@ -682,6 +761,101 @@ section('hazards and reward rooms');
   }
   G.startRun();
   settle();
+}
+
+/* ---- 12b. the roster ----------------------------------------------------- */
+section('characters');
+{
+  ok(S.CHARACTERS.length >= 4, 'there is a roster to choose from');
+  const ids = {};
+  S.CHARACTERS.forEach(function (c) {
+    ok(!ids[c.id], 'character ids are unique: ' + c.id);
+    ids[c.id] = true;
+    ok(typeof c.name === 'string' && c.name.length, c.id + ' has a name');
+    ok(typeof c.blurb === 'string' && c.blurb.length > 10, c.id + ' says what it does');
+    ok(typeof c.apply === 'function', c.id + ' can be applied to a player');
+
+    const p = new S.Player(c);
+    ok(p.maxHealth >= 2, c.id + ' starts with at least one heart');
+    ok(p.health > 0 && p.health <= p.maxHealth, c.id + ' starts alive and not overfull');
+    ok(p.damage > 0 && p.damage < 20, c.id + ' has a sane damage figure');
+    ok(p.speed > 100 && p.speed < 400, c.id + ' moves at a sane speed');
+    ok(p.fireRate > 0.5 && p.fireRate < 10, c.id + ' has a sane fire rate');
+    ok(p.soulHearts <= S.SOUL_MAX, c.id + ' does not start over the soul cap');
+    ok(p.character === c, c.id + ' remembers who it is');
+  });
+
+  /* each one is actually different from the baseline */
+  const base = new S.Player(S.CHARACTERS[0]);
+  for (let i = 1; i < S.CHARACTERS.length; i++) {
+    const p = new S.Player(S.CHARACTERS[i]);
+    const differs = p.maxHealth !== base.maxHealth || Math.abs(p.damage - base.damage) > 0.01 ||
+      Math.abs(p.speed - base.speed) > 0.01 || Math.abs(p.fireRate - base.fireRate) > 0.01 ||
+      p.soulHearts !== base.soulHearts || p.bombs !== base.bombs ||
+      p.familiars.length !== base.familiars.length || !!p.fx.spectral !== !!base.fx.spectral;
+    ok(differs, S.CHARACTERS[i].id + ' plays differently from the baseline');
+  }
+
+  /* the title screen scrolls through them and starts the chosen one */
+  G.state = 'title';
+  G.charIndex = 0;
+  frame();
+  tap('ArrowRight');
+  frame();
+  ok(G.charIndex === 1, 'right moves along the roster');
+  tap('ArrowLeft'); frame();
+  tap('ArrowLeft'); frame();
+  ok(G.charIndex === S.CHARACTERS.length - 1, 'and it wraps round the other way');
+  const chosen = S.characterAt(G.charIndex);
+  tap('Enter');
+  frame();
+  ok(G.state === 'playing', 'ENTER starts the run');
+  ok(G.player.character === chosen, 'the run starts as the character on screen');
+  settle();
+}
+
+/* ---- 12c. the orchestra --------------------------------------------------- */
+section('music');
+{
+  /* no audio device in here, so this checks the piece selection, not sound */
+  ok(typeof S.Music.setTrack === 'function', 'there is a music engine');
+  G.startRun(); settle();
+  ok(S.Music.trackForRoom(G) === G.theme.id || S.Music.trackForRoom(G) === 'basement',
+    'ordinary rooms play the floor theme');
+
+  const shop = G.floor.list.find(function (r) { return r.type === S.ROOM_SHOP; });
+  const treasure = G.floor.list.find(function (r) { return r.type === S.ROOM_TREASURE; });
+  const secret = G.floor.list.find(function (r) { return r.type === S.ROOM_SECRET; });
+  if (shop) { G.room = shop; ok(S.Music.trackForRoom(G) === 'shop', 'the shop has its own piece'); }
+  if (treasure) { G.room = treasure; ok(S.Music.trackForRoom(G) === 'treasure', 'so does the treasure room'); }
+  if (secret) { G.room = secret; ok(S.Music.trackForRoom(G) === 'secret', 'and the secret room'); }
+
+  G.room = G.floor.boss;
+  G.room.visited = true;
+  G.room.spawnContents(G);
+  ok(S.Music.trackForRoom(G) === 'boss', 'the boss gets its own piece while it lives');
+  G.room.enemies.length = 0;
+  ok(S.Music.trackForRoom(G) !== 'boss', 'and it stops once the boss is down');
+
+  G.state = 'gameover';
+  ok(S.Music.trackForRoom(G) === 'gameover', 'dying has its own piece');
+  G.state = 'title';
+  ok(S.Music.trackForRoom(G) === 'title', 'so does the title screen');
+  G.state = 'playing';
+
+  /* every piece the game can ask for must exist and be playable */
+  const names = ['title', 'boss', 'shop', 'treasure', 'secret', 'devil', 'angel',
+    'gameover', 'victory'];
+  names.forEach(function (n) {
+    S.Music.setTrack(n, true);
+    ok(S.Music.trackName === n, n + ' is a real piece');
+    ok(S.Music.track.bpm > 40 && S.Music.track.bpm < 200, n + ' has a sane tempo');
+  });
+  for (let i = 0; i < S.THEMES.length; i++) {
+    S.Music.setTrack(S.THEMES[i].id, true);
+    ok(S.Music.trackName === S.THEMES[i].id, S.THEMES[i].id + ' has a piece of its own');
+  }
+  G.startRun(); settle();
 }
 
 /* ---- 13. random-input soak ------------------------------------------------ */
