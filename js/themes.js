@@ -36,7 +36,7 @@ const THEMES = [
     mote: { color: '#9fe4ff', rate: 2.2, rise: 14, size: 1.8, drift: 6 },
     hazards: ['pit', 'spike', 'dart'],
     decor: 'puddles',
-    hpMul: 1.1, speedMul: 1.02
+    hpMul: 1.08, speedMul: 1.02
   },
   {
     id: 'catacombs',
@@ -51,7 +51,7 @@ const THEMES = [
     mote: { color: '#b8ffcf', rate: 1.8, rise: -12, size: 2.1, drift: 16 },
     hazards: ['spike', 'pit', 'fire', 'dart'],
     decor: 'bones',
-    hpMul: 1.22, speedMul: 1.05
+    hpMul: 1.16, speedMul: 1.04
   },
   {
     id: 'depths',
@@ -66,7 +66,7 @@ const THEMES = [
     mote: { color: '#ffb46a', rate: 2.6, rise: -20, size: 1.5, drift: 22 },
     hazards: ['spike', 'dart', 'pit', 'fire'],
     decor: 'plates',
-    hpMul: 1.34, speedMul: 1.08
+    hpMul: 1.25, speedMul: 1.06
   },
   {
     id: 'womb',
@@ -81,7 +81,7 @@ const THEMES = [
     mote: { color: '#ff9db0', rate: 2.0, rise: 10, size: 2.4, drift: 8 },
     hazards: ['spike', 'fire', 'pit', 'dart'],
     decor: 'veins',
-    hpMul: 1.46, speedMul: 1.1
+    hpMul: 1.34, speedMul: 1.08
   },
   {
     id: 'hell',
@@ -96,7 +96,7 @@ const THEMES = [
     mote: { color: '#ffae4a', rate: 3.4, rise: -26, size: 2.0, drift: 18 },
     hazards: ['fire', 'spike', 'pit', 'dart'],
     decor: 'lava',
-    hpMul: 1.6, speedMul: 1.14
+    hpMul: 1.44, speedMul: 1.1
   }
 ];
 

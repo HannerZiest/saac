@@ -564,35 +564,57 @@ class Shielder extends Enemy {
   constructor(x, y, f) {
     super(x, y, { r: 18, hp: 12 + f * 3.4, speed: 64, contactDamage: 1, color: '#7a8aa8', name: 'Shielder', knockResist: 0.5 });
     this.facing = 0;
+    this.shieldHp = 10;        // it does not hold forever
   }
   behave(dt, room, game) {
     const n = normalizeTo(this.x, this.y, game.player.x, game.player.y);
     this.facing = lerpAngle(this.facing, Math.atan2(n.y, n.x), dt * 3.4);
     this.vx = n.x * this.speed; this.vy = n.y * this.speed;
   }
-  /* Called by the combat code before applying damage. */
+  /* Called by the combat code before applying damage. Flank it, or just
+     keep shooting until the shield gives out. */
   blocks(px, py) {
+    if (this.shieldHp <= 0) return false;
     const a = Math.atan2(py - this.y, px - this.x);
     let d = a - this.facing;
     while (d > Math.PI) d -= 6.283;
     while (d < -Math.PI) d += 6.283;
-    return Math.abs(d) < 1.05;
+    if (Math.abs(d) >= 0.85) return false;
+    this.shieldHp--;
+    if (this.shieldHp <= 0) {
+      Particles.gibs(this.x + Math.cos(this.facing) * 20, this.y + Math.sin(this.facing) * 20,
+        10, '#d8dee8');
+    }
+    return true;
   }
   drawBody(ctx, game) {
     fillOrb(ctx, this.x, this.y, this.r, this.color);
     this.drawEyes(ctx, game.player.x, game.player.y, this.r, { er: 0.15 });
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.rotate(this.facing);
-    const g = ctx.createLinearGradient(this.r * 0.4, 0, this.r * 1.5, 0);
-    g.addColorStop(0, '#d8dee8'); g.addColorStop(1, '#79808f');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, this.r + 8, -1.05, 1.05);
-    ctx.arc(0, 0, this.r + 2, 1.05, -1.05, true);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#4a505c'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.restore();
+    if (this.shieldHp > 0) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.facing);
+      const wear = this.shieldHp / 10;
+      const g = ctx.createLinearGradient(this.r * 0.4, 0, this.r * 1.5, 0);
+      g.addColorStop(0, mixHex('#d8dee8', '#6b5a4a', 1 - wear));
+      g.addColorStop(1, '#79808f');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.r + 8, -0.85, 0.85);
+      ctx.arc(0, 0, this.r + 2, 0.85, -0.85, true);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#4a505c'; ctx.lineWidth = 2; ctx.stroke();
+      /* it visibly splits as it takes hits */
+      if (wear < 0.7) {
+        ctx.strokeStyle = 'rgba(20,16,20,' + (1 - wear).toFixed(2) + ')';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(this.r + 2, -3); ctx.lineTo(this.r + 8, 2);
+        ctx.moveTo(this.r + 3, 5); ctx.lineTo(this.r + 7, -4);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 }
 
@@ -790,13 +812,15 @@ class Hive extends Enemy {
     super(x, y, { r: 24, hp: 22 + f * 5, speed: 0, contactDamage: 1, color: '#9c8a5a', name: 'Hive', knockResist: 1 });
     this.flying = true;
     this.cd = 2;
+    this.brood = 10;          // it cannot breed forever
     this.floorNum = f;
   }
   behave(dt, room, game) {
     this.vx = this.vy = 0;
     this.cd -= dt;
     const flies = room.enemies.filter(function (e) { return e.name.indexOf('Fly') >= 0; }).length;
-    if (this.cd <= 0 && flies < 6) {
+    if (this.cd <= 0 && flies < 6 && this.brood > 0) {
+      this.brood--;
       this.cd = rand(2.2, 3.4);
       const a = Math.random() * 6.28;
       const f = new Fly(this.x + Math.cos(a) * 26, this.y + Math.sin(a) * 26, this.floorNum);
@@ -899,7 +923,7 @@ function enemyPoolForFloor(floorNum, theme) {
     case 'caves': pool.push('leech', 'leech', 'orbiter', 'splitter'); break;
     case 'catacombs': pool.push('wraith', 'wraith', 'spider', 'hexer'); break;
     case 'depths': pool.push('mortar', 'sentinel', 'charger', 'shielder'); break;
-    case 'womb': pool.push('grub', 'splitter', 'hive', 'bomber'); break;
+    case 'womb': pool.push('grub', 'splitter', 'hive', 'spitter'); break;
     case 'hell': pool.push('boomfly', 'bomber', 'hexer', 'charger'); break;
   }
   return pool;

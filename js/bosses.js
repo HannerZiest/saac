@@ -83,7 +83,7 @@ class BossBase extends Enemy {
 class Gutbag extends BossBase {
   constructor(x, y, f) {
     super(x, y, f, {
-      r: 46, hp: 100 + (f - 1) * 48, speed: 62 + f * 4, contactDamage: 2,
+      r: 46, hp: 100 + (f - 1) * 48, speed: 62 + f * 4, contactDamage: 1,
       color: '#b53a48', name: 'THE GUTBAG', subtitle: 'it has been waiting to be fed'
     });
     this.jiggle = 0;
@@ -179,7 +179,7 @@ class Gutbag extends BossBase {
 class HollowMonarch extends BossBase {
   constructor(x, y, f) {
     super(x, y, f, {
-      r: 40, hp: 115 + (f - 1) * 52, speed: 70, contactDamage: 2,
+      r: 40, hp: 115 + (f - 1) * 52, speed: 70, contactDamage: 1,
       color: '#d8d2c0', name: 'THE HOLLOW MONARCH', subtitle: 'the crown outlived the head'
     });
     this.arm = 0;
@@ -295,7 +295,7 @@ class HollowMonarch extends BossBase {
 class Watcher extends BossBase {
   constructor(x, y, f) {
     super(x, y, f, {
-      r: 44, hp: 108 + (f - 1) * 50, speed: 54, contactDamage: 2,
+      r: 44, hp: 108 + (f - 1) * 50, speed: 54, contactDamage: 1,
       color: '#e8e4f0', name: 'THE WATCHER', subtitle: 'it has never once blinked'
     });
     this.lid = 0;           // 0 open, 1 closed
@@ -403,7 +403,7 @@ class Watcher extends BossBase {
 class Scraphound extends BossBase {
   constructor(x, y, f) {
     super(x, y, f, {
-      r: 38, hp: 112 + (f - 1) * 50, speed: 92, contactDamage: 2,
+      r: 38, hp: 112 + (f - 1) * 50, speed: 92, contactDamage: 1,
       color: '#8a8f9c', name: 'SCRAPHOUND', subtitle: 'it still answers to a name nobody remembers'
     });
     this.dirX = 1; this.dirY = 0;
@@ -520,7 +520,7 @@ class Scraphound extends BossBase {
 class TongueMaw extends BossBase {
   constructor(x, y, f) {
     super(x, y, f, {
-      r: 42, hp: 120 + (f - 1) * 55, speed: 58, contactDamage: 2,
+      r: 42, hp: 120 + (f - 1) * 55, speed: 58, contactDamage: 1,
       color: '#c04a5a', name: 'THE TONGUE', subtitle: 'it tastes the room before it eats'
     });
     this.lash = 0; this.lashA = 0; this.lashLen = 0;
@@ -644,7 +644,7 @@ class TongueMaw extends BossBase {
 class CarrionTwin extends BossBase {
   constructor(x, y, f, side) {
     super(x, y, f, {
-      r: 32, hp: 64 + (f - 1) * 28, speed: 104, contactDamage: 2,
+      r: 32, hp: 64 + (f - 1) * 28, speed: 104, contactDamage: 1,
       color: side > 0 ? '#c86a3c' : '#6a9cc8',
       name: side > 0 ? 'CARRION TWINS' : 'CARRION TWINS',
       subtitle: 'they were not always two'
