@@ -25,6 +25,8 @@ const DIRS = [
 const OPPOSITE = [2, 3, 0, 1];
 
 /* Room categories. */
+const SOUL_MAX = 12;               // six soul hearts, in half-heart units
+
 const ROOM_START = 'start';
 const ROOM_NORMAL = 'normal';
 const ROOM_TREASURE = 'treasure';
@@ -302,7 +304,8 @@ function drawHeart(ctx, x, y, size, fill, colorFull, colorEmpty) {
 
 /* Coin glyph, used for pickups, prices and the HUD. */
 function drawCoin(ctx, x, y, r, spin) {
-  const sq = Math.abs(Math.cos(spin || 0));
+  /* it spins, but never all the way edge-on: a coin you cannot see is a bug */
+  const sq = 0.42 + Math.abs(Math.cos(spin || 0)) * 0.58;
   ctx.save();
   const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
   g.addColorStop(0, '#ffe79a');
@@ -315,7 +318,7 @@ function drawCoin(ctx, x, y, r, spin) {
   ctx.strokeStyle = '#6e5110';
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  if (sq > 0.5) {
+  if (sq > 0.62) {
     ctx.fillStyle = 'rgba(110,81,16,0.75)';
     ctx.font = 'bold ' + Math.round(r * 1.3) + 'px "Courier New", monospace';
     ctx.textAlign = 'center';

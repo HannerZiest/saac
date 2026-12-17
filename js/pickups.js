@@ -52,6 +52,7 @@ class Pickup {
     switch (this.kind) {
       case 'coin':
         player.addCoins(1);
+        Music.sting('coin');
         Particles.sparks(this.x, this.y, 8, '#ffe79a', 150);
         this.dead = true;
         return true;
@@ -59,6 +60,13 @@ class Pickup {
       case 'bomb':
         player.bombs = Math.min(99, player.bombs + 1);
         Particles.burst(this.x, this.y, 8, '#8a8f9c', 140, 4);
+        this.dead = true;
+        return true;
+
+      case 'soul':
+        player.addSoul(2);
+        Particles.burst(this.x, this.y, 14, '#8fb8ff', 180, 5, { glow: true });
+        Particles.ring(this.x, this.y, 6, 54, '#cfe0ff', 0.45);
         this.dead = true;
         return true;
 
@@ -171,6 +179,15 @@ class Pickup {
         ctx.moveTo(this.x + 4, this.y - 18 + bob);
         ctx.quadraticCurveTo(this.x + 11, this.y - 26 + bob, this.x + 6, this.y - 30 + bob);
         ctx.stroke();
+        break;
+      case 'soul':
+        drawHeart(ctx, this.x, this.y - 10 + bob, 22, 1, '#7fa8f0');
+        ctx.save();
+        ctx.globalAlpha = 0.35 + Math.sin(this.bob * 2) * 0.12;
+        drawHeart(ctx, this.x, this.y - 12 + bob, 28, 1, '#cfe0ff');
+        ctx.restore();
+        Renderer.addGlow(this.x, this.y - 6 + bob, 30, '#8fb8ff', 0.5);
+        Renderer.addLight(this.x, this.y - 6, 120, '#6f9dff', 0.45);
         break;
       default:
         drawHeart(ctx, this.x, this.y - 10 + bob, 22, this.kind === 'full' ? 1 : 0.5);

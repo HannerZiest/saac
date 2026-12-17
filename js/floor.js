@@ -168,6 +168,13 @@ function nearDoorway(col, row) {
   return false;
 }
 
+/* Now and then one rock in a room is veined with something blue. Bomb it
+   open and it gives up a soul heart. */
+function tintARock(room, odds) {
+  if (!room.rocks.length || !chance(odds)) return;
+  room.rocks[randInt(0, room.rocks.length - 1)].tinted = true;
+}
+
 function buildRockLayout() {
   const rocks = [];
   const pattern = randInt(0, 5);
@@ -175,7 +182,7 @@ function buildRockLayout() {
     if (c < 1 || c > ROOM_COLS - 2 || r < 1 || r > ROOM_ROWS - 2) return;
     if (isLaneCell(c, r)) return;
     for (let i = 0; i < rocks.length; i++) if (rocks[i].col === c && rocks[i].row === r) return;
-    rocks.push({ col: c, row: r });
+    rocks.push({ col: c, row: r, tinted: false });
   };
 
   if (pattern === 0) { /* open */ }
@@ -286,6 +293,7 @@ function populateRoom(room, floor, player) {
     room.cleared = true;
     room.itemDefs = [{ x: ROOM_W / 2, y: ROOM_H / 2, item: pickItem(owned, 'treasure') }];
     if (chance(0.4)) room.rocks = buildRockLayout().slice(0, 4);
+    tintARock(room, 0.14);
     return;
   }
 
@@ -319,6 +327,7 @@ function populateRoom(room, floor, player) {
 
   /* ---- normal room ---- */
   room.rocks = buildRockLayout();
+  tintARock(room, 0.2);
   addHazards(room, theme, floorNum);
 
   const free = freeCells(room, {});

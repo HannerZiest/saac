@@ -113,17 +113,54 @@ class Pit {
   }
   rect() { return rect(this.col * TILE + 4, this.row * TILE + 4, TILE - 8, TILE - 8); }
   update() { }
+
+  /* A hole, not a black square: the near lip is lit, the far wall falls away
+     into the dark, and the floor around it breaks off at the edge. */
   draw(ctx, game) {
-    const x = this.col * TILE, y = this.row * TILE;
-    const g = ctx.createRadialGradient(this.x, this.y - 4, 2, this.x, this.y, TILE * 0.62);
-    g.addColorStop(0, '#000000');
-    g.addColorStop(0.7, '#0a0810');
-    g.addColorStop(1, 'rgba(10,8,16,0)');
+    const x = this.x, y = this.y;
+    const rw = TILE * 0.46, rh = TILE * 0.42;
+
+    /* broken stone around the rim */
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2, rw + 5, rh + 4, 0, 0, 6.283);
+    ctx.fill();
+
+    /* the shaft: darkest at the bottom, with a little bounce light up top */
+    const g = ctx.createLinearGradient(0, y - rh, 0, y + rh);
+    g.addColorStop(0, '#15111c');
+    g.addColorStop(0.45, '#070509');
+    g.addColorStop(1, '#000000');
     ctx.fillStyle = g;
-    ctx.fillRect(x - 4, y - 4, TILE + 8, TILE + 8);
-    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(this.x, this.y, TILE * 0.42, TILE * 0.38, 0, 0, 6.3); ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(x, y, rw, rh, 0, 0, 6.283);
+    ctx.fill();
+
+    /* the far wall of the shaft, catching a sliver of light */
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(x, y, rw, rh, 0, 0, 6.283);
+    ctx.clip();
+    const wall = ctx.createLinearGradient(0, y - rh, 0, y + rh * 0.2);
+    wall.addColorStop(0, 'rgba(120,110,130,0.5)');
+    wall.addColorStop(1, 'rgba(20,16,26,0)');
+    ctx.fillStyle = wall;
+    ctx.beginPath();
+    ctx.ellipse(x, y - rh * 0.35, rw * 0.94, rh * 0.7, 0, 0, 6.283);
+    ctx.fill();
+    ctx.restore();
+
+    /* the lip: bright on the near side, dark where the floor overhangs */
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rw, rh, 0, 0, 6.283);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 1, rw, rh, 0, 0.5, Math.PI - 0.5);
+    ctx.stroke();
   }
 }
 

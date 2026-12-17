@@ -179,8 +179,15 @@ class Room {
       if (dist(cx, cy, x, y) < radius + TILE * 0.4) {
         this.rocks.splice(i, 1);
         broke = true;
-        Particles.gibs(cx, cy, 10, '#6a5d55');
-        Particles.smoke(cx, cy, 4, '#8a8078');
+        if (r.tinted) {
+          /* the blue-veined ones are worth breaking */
+          Particles.gibs(cx, cy, 12, '#5d7fc4');
+          Particles.ring(cx, cy, 8, 70, '#8fb8ff', 0.5);
+          this.pickups.push(new Pickup(cx, cy, 'soul'));
+        } else {
+          Particles.gibs(cx, cy, 10, '#6a5d55');
+          Particles.smoke(cx, cy, 4, '#8a8078');
+        }
       }
     }
     if (broke) this.invalidate();
@@ -232,42 +239,13 @@ class Room {
   }
 
   /* ---- rendering ------------------------------------------------------ */
+  /* ---- the room itself -------------------------------------------------
+     Floor and walls are expensive to shade properly, and they never change,
+     so they are baked once into an offscreen canvas and blitted after that.
+     Everything that moves is drawn on top. */
   drawFloorAndWalls(ctx, theme, time) {
-    for (let row = 0; row < ROOM_ROWS; row++) {
-      for (let col = 0; col < ROOM_COLS; col++) {
-        const x = col * TILE, y = row * TILE;
-        const isWall = (col === 0 || row === 0 || col === ROOM_COLS - 1 || row === ROOM_ROWS - 1);
-        const n = hash2(this.gx * 31 + col, this.gy * 17 + row);
-
-        if (isWall) {
-          ctx.fillStyle = theme.wall;
-          ctx.fillRect(x, y, TILE, TILE);
-          ctx.fillStyle = 'rgba(255,255,255,' + (0.02 + n * 0.055).toFixed(3) + ')';
-          ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
-          ctx.fillStyle = theme.wallLine;
-          ctx.fillRect(x, y + TILE / 2 - 1, TILE, 3);
-          const off = ((row + col) % 2) ? TILE / 2 : 0;
-          ctx.fillRect(x + off, y, 3, TILE / 2);
-          ctx.fillRect(x + ((off + TILE / 2) % TILE), y + TILE / 2, 3, TILE / 2);
-          ctx.fillStyle = rgba(theme.wallTop, 0.5);
-          ctx.fillRect(x, y, TILE, 3);
-          ctx.strokeStyle = 'rgba(0,0,0,0.38)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
-        } else {
-          ctx.fillStyle = ((col + row) % 2 === 0) ? theme.floorA : theme.floorB;
-          ctx.fillRect(x, y, TILE, TILE);
-          ctx.fillStyle = theme.grout;
-          ctx.fillRect(x, y, TILE, 1.5);
-          ctx.fillRect(x, y, 1.5, TILE);
-          if (n > 0.86) {
-            ctx.fillStyle = theme.speck;
-            ctx.fillRect(x + 10 + n * 30, y + 12 + (1 - n) * 34, 4, 4);
-          }
-          drawThemeDecor(ctx, theme, x, y, n, time);
-        }
-      }
-    }
+    if (!this._bake || this._bakeTheme !== theme.id) this.bakeRoom(theme);
+    ctx.drawImage(this._bake, 0, 0);
 
     /* blood and scorch marks left by the fight */
     ctx.save();
@@ -281,16 +259,204 @@ class Room {
     }
     ctx.restore();
 
-    /* inner shadow under the top wall */
-    const g = ctx.createLinearGradient(0, TILE, 0, TILE + 30);
-    g.addColorStop(0, 'rgba(0,0,0,0.42)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(TILE, TILE, ROOM_W - TILE * 2, 30);
-
-    this.drawRocks(ctx, theme);
+    this.drawLiveDecor(ctx, theme, time);
+    this.drawRocks(ctx, theme, time);
     this.drawTorches(ctx, theme, time);
-    this.drawDoors(ctx, theme);
+    this.drawDoors(ctx, theme, time);
+  }
+
+  bakeRoom(theme) {
+    const c = document.createElement('canvas');
+    c.width = ROOM_W; c.height = ROOM_H;
+    const b = c.getContext('2d');
+
+    /* ---- floor: every tile is a slab standing a few pixels proud of the
+       grout, lit from the top left, with its own shadow on the right. ---- */
+    for (let row = 1; row < ROOM_ROWS - 1; row++) {
+      for (let col = 1; col < ROOM_COLS - 1; col++) {
+        this.bakeFloorSlab(b, theme, col, row);
+      }
+    }
+
+    /* far end of the room sits in deeper shade than the near end */
+    const depth = b.createLinearGradient(0, TILE, 0, ROOM_H - TILE);
+    depth.addColorStop(0, 'rgba(0,0,0,0.3)');
+    depth.addColorStop(0.45, 'rgba(0,0,0,0.05)');
+    depth.addColorStop(1, 'rgba(0,0,0,0.16)');
+    b.fillStyle = depth;
+    b.fillRect(TILE, TILE, ROOM_W - TILE * 2, ROOM_H - TILE * 2);
+
+    /* ---- walls: blocks with a lit face and a capped top ---- */
+    for (let row = 0; row < ROOM_ROWS; row++) {
+      for (let col = 0; col < ROOM_COLS; col++) {
+        if (col !== 0 && row !== 0 && col !== ROOM_COLS - 1 && row !== ROOM_ROWS - 1) continue;
+        this.bakeWallBlock(b, theme, col, row);
+      }
+    }
+
+    /* the walls throw shade across the floor they enclose */
+    this.bakeWallShadows(b);
+
+    this._bake = c;
+    this._bakeTheme = theme.id;
+  }
+
+  bakeFloorSlab(b, theme, col, row) {
+    const x = col * TILE, y = row * TILE;
+    const n = hash2(this.gx * 31 + col, this.gy * 17 + row);
+    const n2 = hash2(this.gx * 97 + col * 3, this.gy * 11 + row * 7);
+
+    /* Big slabs, not a waffle: the joint between stones is a hairline, and
+       the tone drifts in patches across the room rather than alternating. */
+    const patch = Math.sin((col + this.gx * 2) * 0.7) * Math.cos((row + this.gy) * 0.8);
+    const base = mixHex(theme.floorA, theme.floorB, 0.3 + patch * 0.22 + n2 * 0.18);
+    const tone = shade(base, -4 + n * 9 + patch * 7);
+
+    b.fillStyle = theme.grout;
+    b.fillRect(x, y, TILE, TILE);
+
+    /* the stone's own face, lit from the top left */
+    const g = b.createLinearGradient(x, y, x + TILE * 0.8, y + TILE);
+    g.addColorStop(0, shade(tone, 11));
+    g.addColorStop(0.55, tone);
+    g.addColorStop(1, shade(tone, -9));
+    b.fillStyle = g;
+    b.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
+
+    /* a hairline bevel: catch along the top and left, shadow down the right */
+    b.fillStyle = 'rgba(255,255,255,' + (0.05 + n * 0.05).toFixed(3) + ')';
+    b.fillRect(x + 1, y + 1, TILE - 2, 1.5);
+    b.fillRect(x + 1, y + 1, 1.5, TILE - 2);
+    b.fillStyle = 'rgba(0,0,0,0.22)';
+    b.fillRect(x + 1, y + TILE - 2.5, TILE - 2, 1.5);
+    b.fillRect(x + TILE - 2.5, y + 1, 1.5, TILE - 2);
+
+    /* wear: grit, a hairline crack, the odd chipped corner */
+    if (n > 0.55) {
+      b.fillStyle = 'rgba(0,0,0,' + (0.04 + n * 0.05).toFixed(3) + ')';
+      b.beginPath();
+      b.ellipse(x + 12 + n * 40, y + 16 + n2 * 32, 9 + n * 13, 6 + n2 * 8, n * 3, 0, 6.283);
+      b.fill();
+    }
+    if (n > 0.86) {
+      b.fillStyle = theme.speck;
+      b.fillRect(x + 10 + n * 30, y + 12 + (1 - n) * 34, 3, 3);
+      b.fillRect(x + 22 + n2 * 24, y + 38 - n * 18, 2, 2);
+    }
+    if (n2 > 0.9) {
+      b.strokeStyle = 'rgba(0,0,0,0.3)';
+      b.lineWidth = 1.2;
+      b.beginPath();
+      b.moveTo(x + 4, y + 18 + n * 20);
+      b.lineTo(x + 26 + n * 12, y + 30 + n2 * 14);
+      b.lineTo(x + TILE - 3, y + 20 + n2 * 24);
+      b.stroke();
+    }
+    if (n > 0.95) {
+      b.fillStyle = 'rgba(0,0,0,0.26)';
+      b.beginPath();
+      b.moveTo(x + TILE - 2, y + 10); b.lineTo(x + TILE - 2, y + 26);
+      b.lineTo(x + TILE - 16, y + 16); b.closePath(); b.fill();
+    }
+    drawThemeDecor(b, theme, x, y, n, 0);
+  }
+
+  bakeWallBlock(b, theme, col, row) {
+    const x = col * TILE, y = row * TILE;
+    const n = hash2(this.gx * 71 + col, this.gy * 53 + row);
+    const top = row === 0, bottom = row === ROOM_ROWS - 1;
+    const wall = theme.wall;
+
+    /* the cap: the top of the block, seen from above and in shade */
+    b.fillStyle = shade(wall, -30);
+    b.fillRect(x, y, TILE, TILE);
+
+    /* the face: the side of the block turned towards you. The top wall shows
+       a tall one, the side walls a narrow one, the bottom wall none. */
+    let fx = x, fy = y, fw = TILE, fh = 0;
+    if (top) { fy = y + TILE * 0.5; fh = TILE * 0.5; }
+    else if (!bottom) { fy = y + TILE * 0.62; fh = TILE * 0.38; }
+    else { fh = 0; }
+
+    if (fh > 0) {
+      const g = b.createLinearGradient(fx, fy, fx, fy + fh);
+      g.addColorStop(0, shade(wall, 30 + n * 12));
+      g.addColorStop(0.6, wall);
+      g.addColorStop(1, shade(wall, -22));
+      b.fillStyle = g;
+      b.fillRect(fx, fy, fw, fh);
+      /* the lip where cap meets face catches the light */
+      b.fillStyle = rgba(theme.wallTop, 0.75);
+      b.fillRect(fx, fy - 2, fw, 3);
+    }
+
+    /* masonry: staggered courses, each brick bevelled in its own right */
+    const courses = 3;
+    const ch = TILE / courses;
+    for (let i = 0; i < courses; i++) {
+      const by = y + i * ch;
+      const offset = ((row * courses + i) % 2) ? TILE / 2 : 0;
+      b.fillStyle = theme.wallLine;
+      b.fillRect(x, by, TILE, 2);
+      for (let k = 0; k < 2; k++) {
+        const bx = x + ((offset + k * TILE / 2) % TILE);
+        b.fillRect(bx, by, 2, ch);
+        b.fillStyle = 'rgba(255,255,255,0.07)';
+        b.fillRect(bx + 2, by + 2, TILE / 2 - 4, 1.5);
+        b.fillStyle = 'rgba(0,0,0,0.22)';
+        b.fillRect(bx + 2, by + ch - 2, TILE / 2 - 4, 1.5);
+        b.fillStyle = theme.wallLine;
+      }
+    }
+
+    /* grime in the corners of each block, and the odd lit stone */
+    if (n > 0.8) {
+      b.fillStyle = 'rgba(255,255,255,' + ((n - 0.8) * 0.3).toFixed(3) + ')';
+      b.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
+    }
+    b.strokeStyle = 'rgba(0,0,0,0.4)';
+    b.lineWidth = 1;
+    b.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
+  }
+
+  bakeWallShadows(b) {
+    const d = 34;
+    let g = b.createLinearGradient(0, TILE, 0, TILE + d);
+    g.addColorStop(0, 'rgba(0,0,0,0.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    b.fillStyle = g; b.fillRect(TILE, TILE, ROOM_W - TILE * 2, d);
+
+    g = b.createLinearGradient(TILE, 0, TILE + d * 0.7, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0.42)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    b.fillStyle = g; b.fillRect(TILE, TILE, d * 0.7, ROOM_H - TILE * 2);
+
+    g = b.createLinearGradient(ROOM_W - TILE, 0, ROOM_W - TILE - d * 0.7, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0.42)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    b.fillStyle = g; b.fillRect(ROOM_W - TILE - d * 0.7, TILE, d * 0.7, ROOM_H - TILE * 2);
+
+    g = b.createLinearGradient(0, ROOM_H - TILE, 0, ROOM_H - TILE - d * 0.6);
+    g.addColorStop(0, 'rgba(0,0,0,0.34)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    b.fillStyle = g; b.fillRect(TILE, ROOM_H - TILE - d * 0.6, ROOM_W - TILE * 2, d * 0.6);
+  }
+
+  /* The few bits of scenery that have to move: molten seams, water sheen. */
+  drawLiveDecor(ctx, theme, time) {
+    if (theme.decor !== 'lava' && theme.decor !== 'veins' && theme.decor !== 'puddles') return;
+    ctx.save();
+    for (let row = 1; row < ROOM_ROWS - 1; row += 2) {
+      for (let col = 1; col < ROOM_COLS - 1; col += 2) {
+        const n = hash2(this.gx * 31 + col, this.gy * 17 + row);
+        if (n < 0.72) continue;
+        const x = col * TILE + 32, y = row * TILE + 36;
+        const pulse = 0.18 + Math.sin(time * 1.8 + n * 9) * 0.12;
+        ctx.globalAlpha = Math.max(0, pulse);
+        ctx.fillStyle = theme.decor === 'puddles' ? '#9fe4ff'
+          : (theme.decor === 'veins' ? '#ff7a92' : '#ff9a3c');
+        ctx.beginPath();
+        ctx.ellipse(x, y, 16 + n * 10, 8 + n * 5, n * 3, 0, 6.283);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
   }
 
   drawTorches(ctx, theme, time) {
@@ -319,28 +485,150 @@ class Room {
     }
   }
 
-  drawRocks(ctx, theme) {
+  drawRocks(ctx, theme, time) {
     for (let i = 0; i < this.rocks.length; i++) {
       const r = this.rocks[i];
       const x = r.col * TILE, y = r.row * TILE;
-      ctx.fillStyle = 'rgba(0,0,0,0.34)';
-      ctx.fillRect(x + 7, y + 14, TILE - 14, TILE - 16);
-      const g = ctx.createLinearGradient(x, y, x + TILE, y + TILE);
-      g.addColorStop(0, shade(theme.wall, 26));
-      g.addColorStop(1, shade(theme.wall, -30));
-      ctx.fillStyle = g;
-      roundRect(ctx, x + 5, y + 5, TILE - 10, TILE - 12, 9); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.1)';
-      roundRect(ctx, x + 11, y + 10, TILE - 28, TILE - 32, 6); ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 2;
-      roundRect(ctx, x + 5, y + 5, TILE - 10, TILE - 12, 9); ctx.stroke();
+      const n = hash2(r.col * 13 + this.gx, r.row * 7 + this.gy);
+      const base = r.tinted ? '#44588a' : shade(theme.wall, 6);
+      const cx = x + TILE / 2;
+      const topY = y + 12 + n * 3;          // where the top face sits
+      const baseY = y + TILE - 8;           // where it meets the floor
+      const w = TILE * 0.38;
+
+      /* shadow, thrown away from the light */
+      ctx.fillStyle = 'rgba(0,0,0,0.44)';
+      ctx.beginPath();
+      ctx.ellipse(cx + 7, baseY + 1, w * 1.06, w * 0.4, 0, 0, 6.283);
+      ctx.fill();
+
+      /* the side of the block, in shade */
+      const side = ctx.createLinearGradient(cx - w, 0, cx + w, 0);
+      side.addColorStop(0, shade(base, -46));
+      side.addColorStop(0.45, shade(base, -30));
+      side.addColorStop(1, shade(base, -52));
+      ctx.fillStyle = side;
+      ctx.beginPath();
+      ctx.moveTo(cx - w, topY + 4);
+      ctx.lineTo(cx - w * 0.92, baseY);
+      ctx.quadraticCurveTo(cx, baseY + w * 0.3, cx + w * 0.92, baseY);
+      ctx.lineTo(cx + w, topY + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      /* the top face, catching the light */
+      const top = ctx.createLinearGradient(cx - w, topY - 10, cx + w, topY + 12);
+      top.addColorStop(0, shade(base, 40));
+      top.addColorStop(0.5, shade(base, 12));
+      top.addColorStop(1, shade(base, -16));
+      ctx.fillStyle = top;
+      ctx.beginPath();
+      ctx.moveTo(cx - w, topY + 4);
+      ctx.lineTo(cx - w * 0.6, topY - 9 - n * 3);
+      ctx.lineTo(cx + w * 0.45, topY - 10);
+      ctx.lineTo(cx + w, topY + 5);
+      ctx.lineTo(cx + w * 0.3, topY + 12);
+      ctx.lineTo(cx - w * 0.55, topY + 11);
+      ctx.closePath();
+      ctx.fill();
+
+      /* the facet edge where top meets side, and a chipped plane */
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - w, topY + 4);
+      ctx.lineTo(cx - w * 0.6, topY - 9 - n * 3);
+      ctx.lineTo(cx + w * 0.45, topY - 10);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.beginPath();
+      ctx.moveTo(cx + w * 0.2, baseY - 4);
+      ctx.lineTo(cx + w * 0.86, topY + 10);
+      ctx.lineTo(cx + w * 0.9, baseY - 2);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - w, topY + 4);
+      ctx.lineTo(cx - w * 0.92, baseY);
+      ctx.quadraticCurveTo(cx, baseY + w * 0.3, cx + w * 0.92, baseY);
+      ctx.lineTo(cx + w, topY + 4);
+      ctx.stroke();
+
+      if (r.tinted) {
+        const pulse = 0.55 + Math.sin((time || 0) * 2.2 + r.col + r.row) * 0.25;
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.strokeStyle = '#9ec4ff';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, baseY - 6);
+        ctx.lineTo(cx - 2, topY + 6);
+        ctx.lineTo(cx - 8, topY + 1);
+        ctx.moveTo(cx - 2, topY + 6);
+        ctx.lineTo(cx + 12, topY + 2);
+        ctx.stroke();
+        ctx.lineWidth = 7;
+        ctx.globalAlpha = pulse * 0.4;
+        ctx.strokeStyle = 'rgba(120,170,255,0.5)';
+        ctx.stroke();
+        ctx.restore();
+        Renderer.addLight(cx, y + TILE / 2, 86, '#6f9dff', 0.55 * pulse);
+        Renderer.addGlow(cx, topY + 4, 26, '#9ec4ff', 0.3 * pulse);
+      }
     }
   }
 
-  drawDoors(ctx, theme) {
+  drawCrackedWall(ctx, theme, d, time) {
+    const horizontal = (d === 0 || d === 2);
+    const x = horizontal ? DOOR_COL * TILE : (d === 1 ? ROOM_W - TILE : 0);
+    const y = horizontal ? (d === 0 ? 0 : ROOM_H - TILE) : DOOR_ROW * TILE;
+    const cx = x + TILE / 2, cy = y + TILE / 2;
+
+    ctx.save();
+    /* the stone here is a shade off and sunk slightly into the wall */
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(x + 5, y + 5, TILE - 10, TILE - 10);
+
+    const seed = this.gx * 13 + this.gy * 7 + d;
+    ctx.strokeStyle = 'rgba(14,10,14,0.85)';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * 6.283 + hash2(seed, i) * 1.2;
+      const len = 13 + hash2(seed + 3, i) * 14;
+      ctx.lineWidth = 2.6 - i * 0.3;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      const mx = cx + Math.cos(a) * len * 0.6 + (hash2(seed, i + 9) - 0.5) * 9;
+      const my = cy + Math.sin(a) * len * 0.6 + (hash2(seed, i + 4) - 0.5) * 9;
+      ctx.lineTo(mx, my);
+      ctx.lineTo(cx + Math.cos(a + 0.3) * len, cy + Math.sin(a + 0.35) * len);
+      ctx.stroke();
+    }
+    /* loose chips of masonry around the fracture */
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    for (let i = 0; i < 4; i++) {
+      const a = hash2(seed + 11, i) * 6.283;
+      const r = 12 + hash2(seed + 5, i) * 14;
+      ctx.fillRect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 4, 3);
+    }
+    /* a thin draught of light leaking through from the other side */
+    const leak = 0.1 + Math.sin(time * 1.4 + seed) * 0.05;
+    ctx.globalAlpha = Math.max(0, leak);
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 34);
+    g.addColorStop(0, '#d8c8ff');
+    g.addColorStop(1, 'rgba(216,200,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 10, y - 10, TILE + 20, TILE + 20);
+    ctx.restore();
+  }
+
+  drawDoors(ctx, theme, time) {
     for (let d = 0; d < 4; d++) {
       if (!this.doors[d]) continue;
-      if (this.doorSecret[d]) continue;          // still looks like wall
+      if (this.doorSecret[d]) { this.drawCrackedWall(ctx, theme, d, time || 0); continue; }
 
       const horizontal = (d === 0 || d === 2);
       const w = TILE;
