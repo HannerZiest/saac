@@ -20,9 +20,10 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 const FILES = [
-  'utils.js', 'input.js', 'projectile.js', 'particles.js', 'items.js',
-  'pickups.js', 'player.js', 'enemies.js', 'boss.js', 'room.js',
-  'floor.js', 'ui.js', 'game.js'
+  'utils.js', 'themes.js', 'render.js', 'input.js', 'particles.js',
+  'projectile.js', 'items.js', 'pickups.js', 'player.js', 'enemies.js',
+  'hazards.js', 'law.js', 'bosses.js', 'npcs.js', 'room.js', 'floor.js',
+  'ui.js', 'game.js'
 ];
 
 /* ---- stubs -------------------------------------------------------------- */
@@ -52,6 +53,9 @@ const sandbox = {
   document: {
     getElementById: function () {
       return { width: 960, height: 640, getContext: function () { return makeCtx(); } };
+    },
+    createElement: function () {
+      return { width: 0, height: 0, getContext: function () { return makeCtx(); } };
     }
   }
 };
@@ -71,8 +75,12 @@ FILES.forEach(function (f) {
    `window`. Re-export the ones the test needs. */
 vm.runInContext(
   'window.__exports = { TILE, ROOM_W, ROOM_H, ROOM_COLS, ROOM_ROWS, DOOR_COL, DOOR_ROW,' +
-  ' DIRS, OPPOSITE, ROOM_START, ROOM_NORMAL, ROOM_TREASURE, ROOM_BOSS,' +
-  ' generateFloor, makeEnemy, Input, Pickup, ITEMS };',
+  ' DIRS, OPPOSITE, FLOOR_GRID, HUD_H, CANVAS_W, CANVAS_H,' +
+  ' ROOM_START, ROOM_NORMAL, ROOM_TREASURE, ROOM_BOSS, ROOM_SHOP, ROOM_SECRET,' +
+  ' ROOM_DEVIL, ROOM_ANGEL, THEMES, themeForFloor,' +
+  ' generateFloor, makeEnemy, makeBoss, enemyPoolForFloor, Input, Pickup, Projectile,' +
+  ' Trapdoor, Portal, Room, Spikes, Pit, FirePit, ITEMS, ITEMS_BY_ID, pickItem, Police, Innocent, Wanted,' +
+  ' WANTED_MAX, WANTED_CHANCE_PER_STAR, WANTED_ROLL_PERIOD, Particles, Renderer };',
   sandbox, { filename: 'test-exports' });
 
 const G = sandbox.GAME;
@@ -126,9 +134,17 @@ function playerOverlapsSolid() {
 }
 
 function killEnemies() {
-  const list = G.room.enemies;
-  for (let i = 0; i < list.length; i++) list[i].hurt(99999, 0, 0);
-  frame(2);
+  /* bystanders never block a clear, and splitters leave children behind */
+  for (let pass = 0; pass < 5; pass++) {
+    const list = G.room.enemies.slice();
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].isInnocent || list[i].dead) continue;
+      list[i].hurt(99999, 0, 0, G);
+    }
+    frame(2);
+    const left = G.room.enemies.filter(function (e) { return e.countsForClear; }).length;
+    if (left === 0) break;
+  }
 }
 
 /* Walk the player into the door on side `dir` and confirm the room changes. */
@@ -143,6 +159,12 @@ function goThroughDoor(dir) {
   while (G.room === before && guard++ < 300) frame();
   release(target);
   settle();
+  if (G.room === before) {
+    console.error('    [dbg] stuck dir=' + dir + ' pos=' + G.player.x.toFixed(1) + ',' +
+      G.player.y.toFixed(1) + ' cleared=' + before.cleared + ' doors=' + JSON.stringify(before.doors) +
+      ' secret=' + JSON.stringify(before.doorSecret) + ' enemies=' + before.enemies.length +
+      ' counts=' + before.enemies.filter(function(e){return e.countsForClear;}).length);
+  }
   return G.room !== before;
 }
 
@@ -178,12 +200,27 @@ for (let f = 1; f <= 200; f++) {
   while (queue.length) {
     const r = queue.shift();
     for (let d = 0; d < 4; d++) {
-      if (!r.doors[d]) continue;
+      if (!r.doors[d] || r.doorSecret[d]) continue;   // reachability ignores sealed walls
       const n = floor.at(r.gx + S.DIRS[d].dx, r.gy + S.DIRS[d].dy);
       if (n && !seen[n.key]) { seen[n.key] = true; queue.push(n); }
     }
   }
-  ok(Object.keys(seen).length === floor.list.length, 'every room is reachable');
+  const normallyReachable = floor.list.filter(function (r) { return r.type !== S.ROOM_SECRET; }).length;
+  ok(Object.keys(seen).length === normallyReachable, 'every room bar the secret one is reachable on foot');
+  ok(floor.list.some(function (r) { return r.type === S.ROOM_SECRET; }), 'the floor hides a secret room');
+  const secret = floor.list.find(function (r) { return r.type === S.ROOM_SECRET; });
+  if (secret) {
+    let sealed = 0, neighbours = 0;
+    for (let d = 0; d < 4; d++) {
+      if (!secret.doors[d]) continue;
+      neighbours++;
+      if (secret.doorSecret[d]) sealed++;
+      const n = floor.at(secret.gx + S.DIRS[d].dx, secret.gy + S.DIRS[d].dy);
+      if (n) ok(n.doorSecret[S.OPPOSITE[d]], 'the wall into the secret room is sealed from both sides');
+    }
+    ok(neighbours >= 1, 'the secret room touches the rest of the floor');
+    ok(sealed === neighbours, 'every way into the secret room needs a bomb');
+  }
 
   /* rocks never block the lanes that lead to the doors */
   let laneBlocked = false, enemyOnRock = false;
@@ -243,7 +280,7 @@ const floor = G.floor;
 
 /* find a door out of the start room and use it */
 let outDir = -1;
-for (let d = 0; d < 4; d++) if (G.room.doors[d]) { outDir = d; break; }
+for (let d = 0; d < 4; d++) if (G.room.doors[d] && !G.room.doorSecret[d]) { outDir = d; break; }
 ok(outDir >= 0, 'start room has at least one door');
 ok(goThroughDoor(outDir), 'player can walk through an open door');
 ok(!playerOverlapsSolid(), 'player lands in a legal spot after a transition');
@@ -268,7 +305,7 @@ function pathTo(target) {
     const r = q.shift();
     if (r === target) break;
     for (let d = 0; d < 4; d++) {
-      if (!r.doors[d]) continue;
+      if (!r.doors[d] || r.doorSecret[d]) continue;
       const n = floor.at(r.gx + S.DIRS[d].dx, r.gy + S.DIRS[d].dy);
       if (n && !seen[n.key]) { seen[n.key] = true; prev[n.key] = { room: r, dir: d }; q.push(n); }
     }
@@ -302,33 +339,50 @@ if (steps) {
 ok(G.room === floor.boss, 'arrived in the boss room');
 console.log('  rooms walked: ' + walked);
 
-/* ---- 5. boss fight and the win state ------------------------------------- */
+/* ---- 5. boss fight, the reward on the floor, and the hatch --------------- */
 section('boss fight');
-const boss = G.room.enemies.find(function (e) { return e.isBoss; });
-ok(!!boss, 'boss spawned in the boss room');
-ok(boss && boss.maxHp > 50, 'boss has a big health pool');
+const bosses = G.room.enemies.filter(function (e) { return e.isBoss; });
+ok(bosses.length >= 1, 'boss spawned in the boss room');
+const bossHp = bosses.reduce(function (a, b) { return a + b.maxHp; }, 0);
+ok(bossHp > 50, 'boss has a big health pool');
 ok(!G.room.cleared, 'boss room is not clear while the boss lives');
+if (bosses.length) console.log('  boss: ' + bosses[0].title + ' (' + bossHp + ' hp, ' + bosses.length + ' bod' + (bosses.length > 1 ? 'ies' : 'y') + ')');
 
-/* let the boss actually run its attack patterns for a few seconds */
+/* let it actually run its attack patterns for a few seconds */
 G.player.invuln = 9999;
 frame(60 * 8);
 ok(G.state === 'playing', 'boss fight runs without ending the game');
-console.log('  boss hp after 8s of dodging: ' + Math.round(boss.hp) + '/' + boss.maxHp);
 
-boss.hurt(99999, 0, 0);
+bosses.forEach(function (b) { b.hurt(99999, 0, 0, G); });
+frame(4);
+ok(G.state === 'playing', 'the kill does not interrupt the run with a menu');
+ok(!!G.room.trapdoor, 'a hatch opens once the boss is down');
+const reward = G.room.pickups.find(function (pk) { return pk.kind === 'item'; });
+ok(!!reward, 'the reward item drops in the room itself');
+if (reward) {
+  ok(Math.abs(reward.x - S.ROOM_W / 2) < 40, 'the reward lands in the middle of the room');
+}
+
+const itemsBefore = G.player.items.length;
+if (reward) {
+  G.player.x = reward.x; G.player.y = reward.y;
+  reward.spawnT = 1;
+  frame(3);
+  ok(G.player.items.length === itemsBefore + 1, 'the boss reward can be walked over and picked up');
+}
+
+/* the hatch is opt-in: standing anywhere else leaves you on the floor */
+G.player.x = S.ROOM_W * 0.5; G.player.y = S.ROOM_H * 0.3;
+frame(10);
+ok(G.floorNum === 1, 'you are not forced down until you step on the hatch');
+
+G.player.x = G.room.trapdoor.x; G.player.y = G.room.trapdoor.y;
 frame(2);
-ok(G.bossDeathT > 0, 'boss death starts the celebration');
-settle();
-ok(G.state === 'win', 'killing the boss wins the floor');
-ok(G.bossReward !== null, 'a reward item is granted');
-const itemCount = G.player.items.length;
-
-tap('Enter');
-frame();
-ok(G.state === 'playing', 'ENTER descends to the next floor');
-ok(G.floorNum === 2, 'floor counter advanced');
-ok(G.player.items.length === itemCount, 'items carry over between floors');
+ok(G.state === 'playing', 'the hatch keeps you in play');
+ok(G.floorNum === 2, 'the hatch takes you to the next floor');
+ok(G.player.items.length === itemsBefore + 1, 'items carry over between floors');
 ok(G.room === G.floor.start, 'new floor starts in its start room');
+ok(G.theme !== undefined && G.theme.name, 'the new floor has a theme');
 settle();
 
 /* ---- 6. items and hearts ------------------------------------------------- */
@@ -394,9 +448,246 @@ tap('KeyP');
 frame();
 ok(G.state === 'playing', 'P resumes');
 
-/* ---- 9. random-input soak ------------------------------------------------ */
+/* ---- 9. coins, the shop, and the steal ----------------------------------- */
+section('shop, coins and stealing');
+{
+  /* walk the player into the shop on a fresh floor */
+  G.startRun();
+  settle();
+  const shop = G.floor.list.find(function (r) { return r.type === S.ROOM_SHOP; });
+  ok(!!shop, 'the floor has a shop');
+
+  if (shop) {
+    G.room = shop;
+    shop.visited = true;
+    shop.spawnContents(G);
+    G.player.x = S.ROOM_W / 2; G.player.y = S.ROOM_H * 0.75;
+    frame(2);
+
+    const forSale = shop.pickups.filter(function (pk) { return pk.kind === 'item' && pk.price > 0; });
+    ok(forSale.length >= 2, 'the shop stocks priced items');
+    ok(shop.npcs.some(function (n) { return n.who === 'shopkeeper'; }), 'a shopkeeper minds the shop');
+    ok(shop.cleared, 'the shop is not a fight');
+
+    /* too poor: the item stays put */
+    const item0 = forSale[0];
+    G.player.coins = 0;
+    G.player.x = item0.x; G.player.y = item0.y;
+    item0.spawnT = 1;
+    frame(3);
+    ok(shop.pickups.indexOf(item0) !== -1, 'you cannot take an item you cannot afford');
+
+    /* paying for it works and the coins come off */
+    G.player.coins = item0.price + 3;
+    const owned0 = G.player.items.length;
+    frame(3);
+    ok(G.player.items.length === owned0 + 1, 'paying the price buys the item');
+    ok(G.player.coins === 3, 'the price is deducted');
+
+    /* stealing: keep the item, lose the shop, and the shopkeeper turns */
+    const item1 = shop.pickups.find(function (pk) { return pk.kind === 'item' && pk.price > 0; });
+    ok(!!item1, 'there is still something left to steal');
+    if (item1) {
+      const owned1 = G.player.items.length;
+      const starsBefore = G.wanted.stars;
+      G.player.heatResist = 0;     // the bought item may have been Sticky Fingers
+      G.player.coins = 0;
+      G.player.x = item1.x; G.player.y = item1.y;
+      item1.spawnT = 1;
+      press('ShiftLeft');
+      frame(3);
+      release('ShiftLeft');
+      ok(G.player.items.length === owned1 + 1, 'the stolen item is yours');
+      ok(shop.pickups.filter(function (pk) { return pk.kind === 'item'; }).length === 0,
+        'every other item in the shop is gone');
+      ok(!shop.npcs.some(function (n) { return n.who === 'shopkeeper'; }),
+        'the shopkeeper stops being a shopkeeper');
+      ok(shop.enemies.some(function (e) { return e.isShopkeeper; }), 'the shopkeeper comes after you');
+      ok(G.wanted.stars > starsBefore, 'stealing raises the wanted level');
+      ok(G.stats.crimes > 0, 'the theft is on the record');
+    }
+  }
+}
+
+/* ---- 10. bystanders, the law, and the wanted level ----------------------- */
+section('bystanders and the police');
+{
+  G.startRun();
+  settle();
+  G.wanted.stars = 0;
+
+  const bystander = new S.Innocent(S.ROOM_W * 0.4, S.ROOM_H * 0.4, 1);
+  bystander.spawnT = 0;
+  G.room.enemies.push(bystander);
+  frame(2);
+  ok(bystander.countsForClear === false, 'a bystander does not hold the room hostage');
+  ok(G.room.cleared, 'the room stays clear with a bystander in it');
+  ok(bystander.contactDamage === 0, 'a bystander cannot hurt you');
+
+  const starsBefore = G.wanted.stars;
+  const copsBefore = G.room.enemies.filter(function (e) { return e.isPolice; }).length;
+  bystander.hurt(1, 0, 0, G);
+  frame(2);
+  ok(G.wanted.stars > starsBefore, 'shooting a bystander makes you wanted');
+  const cops = G.room.enemies.filter(function (e) { return e.isPolice; });
+  ok(cops.length - copsBefore >= 3 && cops.length - copsBefore <= 4,
+    'three or four officers answer the call');
+  ok(cops.every(function (c) { return c.countsForClear === false; }),
+    'the police do not block clearing the room');
+  if (cops.length) {
+    ok(Math.abs(cops[0].fireRate - 2.3) < 0.01, "the police shoot at the player's base fire rate");
+    const starsNow = G.wanted.stars;
+    cops[0].hurt(99999, 0, 0, G);
+    frame(2);
+    ok(G.wanted.stars > starsNow, 'killing an officer raises the heat further');
+  }
+
+  /* the five-star cap and the slow cool-down */
+  for (let i = 0; i < 10; i++) G.wanted.crime(1, G);
+  ok(G.wanted.stars === S.WANTED_MAX, 'the wanted level caps at five stars');
+  ok(S.WANTED_MAX === 5 && Math.abs(S.WANTED_CHANCE_PER_STAR - 0.075) < 1e-9 &&
+    S.WANTED_ROLL_PERIOD === 10, 'the odds are 7.5% per star every ten seconds');
+
+  const before = G.wanted.stars;
+  G.wanted.update(60, G);        // a minute of lying low
+  ok(G.wanted.stars < before, 'the wanted level cools off over time');
+
+  /* with no stars nobody comes looking */
+  G.wanted.stars = 0;
+  G.wanted.roll = S.WANTED_ROLL_PERIOD;
+  const quietRoom = G.room.enemies.length;
+  for (let i = 0; i < 40; i++) G.wanted.update(1, G);
+  ok(G.room.enemies.length === quietRoom, 'at zero stars the police never show up');
+}
+
+/* ---- 11. bombs, rocks and secret rooms ----------------------------------- */
+section('bombs, rocks and secrets');
+{
+  G.startRun();
+  settle();
+  const p = G.player;
+  p.invuln = 9999;
+
+  /* a bomb clears rocks */
+  const room = G.floor.list.find(function (r) { return r.rocks.length > 0; });
+  if (room) {
+    G.room = room; room.visited = true; room.spawnContents(G);
+    killEnemies();
+    const rock = room.rocks[0];
+    const rocksBefore = room.rocks.length;
+    p.bombs = 3;
+    p.x = rock.col * S.TILE + S.TILE / 2;
+    p.y = rock.row * S.TILE + S.TILE / 2 + 56;
+    const bombsBefore = p.bombs;
+    tap('KeyE');
+    frame(2);
+    ok(p.bombs === bombsBefore - 1, 'dropping a bomb spends one');
+    ok(room.bombs.length === 1, 'the bomb lands on the floor');
+    frame(150);
+    ok(room.bombs.length === 0, 'the bomb goes off');
+    ok(room.rocks.length < rocksBefore, 'the blast breaks nearby rocks');
+  }
+
+  /* bombing the right wall opens the secret room */
+  const secret = G.floor.list.find(function (r) { return r.type === S.ROOM_SECRET; });
+  ok(!!secret, 'a secret room is hidden on the floor');
+  if (secret) {
+    ok(!secret.discovered, 'the secret room starts undiscovered');
+    let dir = -1;
+    for (let d = 0; d < 4; d++) if (secret.doors[d] && secret.doorSecret[d]) { dir = d; break; }
+    ok(dir >= 0, 'the secret room is walled in');
+    if (dir >= 0) {
+      const neighbour = G.floor.at(secret.gx + S.DIRS[dir].dx, secret.gy + S.DIRS[dir].dy);
+      G.room = neighbour; neighbour.visited = true; neighbour.spawnContents(G);
+      killEnemies();
+      const spot = neighbour.doorPoint(S.OPPOSITE[dir]);
+      G.explode(spot.x, spot.y, 100, 40, true, { bomb: true });
+      frame(2);
+      ok(!neighbour.doorSecret[S.OPPOSITE[dir]], 'the blast opens the sealed wall');
+      ok(!secret.doorSecret[dir], 'and opens it from the other side too');
+      ok(secret.discovered, 'the secret room is on the map now');
+
+      /* and it can be walked into */
+      G.player.invuln = 9999;
+      const walked = goThroughDoor(S.OPPOSITE[dir]);
+      ok(walked, 'the secret room can be entered once the wall is down');
+      if (walked) {
+        ok(G.room.pickups.some(function (pk) { return pk.kind === 'item'; }),
+          'something worth finding is inside');
+      }
+    }
+  }
+}
+
+/* ---- 12. hazards and reward rooms ---------------------------------------- */
+section('hazards and reward rooms');
+{
+  G.startRun();
+  settle();
+
+  /* a pit is something you have to walk around */
+  const pitRoom = G.floor.list.find(function (r) {
+    return r.hazardDefs && r.hazardDefs.some(function (h) { return h.kind === 'pit'; });
+  });
+  if (pitRoom) {
+    G.room = pitRoom; pitRoom.visited = true; pitRoom.spawnContents(G);
+    killEnemies();
+    const pit = pitRoom.hazards.find(function (h) { return h.blocks; });
+    if (pit) {
+      const r = pit.rect();
+      G.player.invuln = 9999;
+      G.player.x = r.x + r.w / 2; G.player.y = r.y - 40;
+      press('KeyS');
+      frame(60);
+      release('KeyS');
+      ok(G.player.y < r.y + r.h, 'the player cannot walk into a pit');
+    }
+  }
+
+  /* spikes bite (they sit on a tile, not a pixel) */
+  const spikes = new S.Spikes(S.DOOR_COL, S.DOOR_ROW);
+  G.room.hazards.push(spikes);
+  G.player.x = spikes.x; G.player.y = spikes.y;
+  G.player.invuln = 0;
+  G.player.health = 6;
+  let guard2 = 0;
+  while (G.player.health === 6 && guard2++ < 60 * 8) frame();
+  ok(G.player.health < 6, 'standing on spikes costs health');
+  G.room.hazards.length = 0;
+  G.player.health = 6;
+  G.player.invuln = 9999;
+
+  /* the portals after a boss lead to a reward room with a way down */
+  const devil = new S.Portal(S.ROOM_W / 2, S.ROOM_H / 2, 'devil');
+  G.room.portals.push(devil);
+  G.player.x = devil.x; G.player.y = devil.y;
+  frame(3);
+  settle();                       // the room fades in before anything ticks
+  ok(G.room.type === S.ROOM_DEVIL, 'the portal leads into the devil room');
+  ok(G.room.pickups.some(function (pk) { return pk.kind === 'item'; }), 'the devil has stock');
+  const deal = G.room.pickups.find(function (pk) { return pk.kind === 'item'; });
+  ok(deal && deal.heartCost === 2, 'devil deals cost heart containers, not coins');
+  ok(!!G.room.trapdoor, 'there is a way down out of the devil room');
+
+  /* paying in hearts */
+  if (deal) {
+    G.player.maxHealth = 8; G.player.health = 8;
+    const maxBefore = G.player.maxHealth;
+    const owned = G.player.items.length;
+    G.player.x = deal.x; G.player.y = deal.y;
+    deal.spawnT = 1;
+    frame(3);
+    ok(G.player.items.length === owned + 1, 'the deal goes through');
+    ok(G.player.maxHealth === maxBefore - 2, 'it costs you a heart container');
+  }
+  G.startRun();
+  settle();
+}
+
+/* ---- 13. random-input soak ------------------------------------------------ */
 section('random input soak (3 runs x ~40s each)');
-const CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+const CODES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'KeyE', 'ShiftLeft'];
 let clipped = 0, escaped = 0, transitions = 0;
 try {
   for (let run = 0; run < 3; run++) {
@@ -410,12 +701,15 @@ try {
         if (Math.random() < 0.5) press(c); else release(c);
       }
       G.player.invuln = Math.max(G.player.invuln, 0.2);   // immortal wanderer
+      G.player.bombs = Math.max(G.player.bombs, 2);        // keep blowing things up
+      G.player.coins = Math.max(G.player.coins, 4);        // and keep it able to shop
       /* clear rooms periodically so the walker actually roams the floor */
       if (i % 180 === 179 && G.state === 'playing' && !G.room.cleared) killEnemies();
+      if (i % 600 === 599 && G.state === 'playing') G.wanted.crime(2, G);
       /* and now and then aim it at a door so transitions get exercised */
       if (i % 240 === 239 && G.state === 'playing' && G.room.cleared) {
         const open = [];
-        for (let d = 0; d < 4; d++) if (G.room.doors[d]) open.push(d);
+        for (let d = 0; d < 4; d++) if (G.room.doors[d] && !G.room.doorSecret[d]) open.push(d);
         if (open.length) {
           const d = open[Math.floor(Math.random() * open.length)];
           CODES.forEach(release);
@@ -425,7 +719,7 @@ try {
         }
       }
       frame();
-      if (G.state === 'win') { tap('Enter'); settle(); }
+      if (G.state === 'victory') { tap('KeyR'); settle(); }
       if (G.state === 'gameover') { tap('KeyR'); settle(); }
       if (G.room !== room) { room = G.room; transitions++; }
       if (G.state === 'playing' && G.transitionT <= 0) {
