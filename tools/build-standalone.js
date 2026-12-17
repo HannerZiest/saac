@@ -16,12 +16,11 @@ const ROOT = path.join(__dirname, '..');
 const OUT_DIR = path.join(ROOT, 'dist');
 const OUT = path.join(OUT_DIR, 'saac.html');
 
-/* Same order as the script tags in index.html. */
-const FILES = [
-  'utils.js', 'input.js', 'projectile.js', 'particles.js', 'items.js',
-  'pickups.js', 'player.js', 'enemies.js', 'boss.js', 'room.js',
-  'floor.js', 'ui.js', 'game.js'
-];
+/* Read the load order straight out of index.html so the two cannot drift. */
+const INDEX = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const FILES = [];
+INDEX.replace(/<script src="js\/([^"]+)"><\/script>/g, function (_, f) { FILES.push(f); return _; });
+if (!FILES.length) throw new Error('no <script src="js/..."> tags found in index.html');
 
 const shell = fs.readFileSync(path.join(__dirname, 'standalone-shell.html'), 'utf8');
 

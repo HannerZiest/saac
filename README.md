@@ -1,14 +1,17 @@
-# The Binding of Saac
+# SAAC
 
-A small *Binding of Isaac*-style roguelike dungeon crawler that runs in the browser.
-HTML5 Canvas, vanilla JavaScript, no build step, no dependencies, no external assets —
-every sprite is drawn with canvas primitives.
+An original twin-stick roguelike dungeon crawler that runs in the browser. Six floors, each
+generated fresh: rooms full of things that want you dead, a shop you can rob, bystanders you
+should probably leave alone, and a five-star wanted level that decides how often the law kicks
+a door in.
+
+HTML5 Canvas, vanilla JavaScript. No build step, no dependencies, no external assets — every
+sprite, item and boss is drawn with canvas primitives at runtime.
 
 ## Running it
 
-Open `index.html` in any modern browser. That's it — double-clicking the file works,
-because the game uses classic `<script>` tags rather than ES modules (which browsers
-refuse to load over `file://`).
+Open `index.html` in any modern browser. Double-clicking the file works: the game uses classic
+`<script>` tags rather than ES modules, which browsers refuse to load over `file://`.
 
 If you prefer a local server:
 
@@ -18,79 +21,114 @@ python3 -m http.server 8000     # then open http://localhost:8000
 
 ### Single-file build
 
-`dist/saac.html` is the whole game — page, styles and all thirteen scripts — inlined into one
-self-contained file with no external requests, for hosting somewhere that wants a single file.
-Regenerate it after changing anything under `js/`:
+`dist/saac.html` is the entire game — page, styles and every script — inlined into one
+self-contained file with no external requests. Regenerate it after changing anything under `js/`:
 
 ```bash
 node tools/build-standalone.js
 ```
 
-The source of the surrounding page lives in `tools/standalone-shell.html`. Playing locally
-never needs this build — `index.html` is still the normal way in.
+The builder reads its script list straight out of `index.html`, so the two cannot drift apart.
+The page around the canvas lives in `tools/standalone-shell.html`.
 
 ## Controls
 
-| Key | Action |
-| --- | --- |
+| Key | |
+|---|---|
 | `W` `A` `S` `D` | Move |
-| Arrow keys | Shoot (4-directional; the most recently pressed arrow wins) |
-| `Enter` | Start the run / descend to the next floor |
-| `P` or `Esc` | Pause |
-| `R` | Restart the run |
-| `Esc` (on an end screen) | Back to the title screen |
+| Arrow keys | Shoot (four directions, independent of movement) |
+| `E` | Drop a bomb |
+| `Shift` | Steal, while standing on a shop item |
+| `F` | Toggle lighting quality (high / flat) |
+| `Enter` | Start a run |
+| `P` / `Esc` | Pause |
+| `R` | Restart |
 
-## How it plays
+## What's in it
 
-* Every room locks its doors while enemies are alive. Kill them all and the doors open.
-* The minimap in the top right shows explored rooms; rooms adjacent to ones you have
-  visited appear dimmed. A red dot is the boss room, a gold dot is the treasure room.
-* The treasure room holds a free passive item on a pedestal. Items stack and permanently
-  change your stats (damage, speed, fire rate, range, health).
-* Find the boss room and kill **The Gutbag** to clear the floor. You can then descend to a
-  harder floor keeping everything you have collected, or start a fresh run.
-* Health is measured in half hearts. You start with three hearts and get short
-  invulnerability after each hit.
+**Floors.** Six themes — the Basement, the Drowned Caves, the Rotten Catacombs, the Rusted
+Depths, the Fleshbound Womb and the Hellgate. A theme sets the masonry, the ambient light
+colour and flicker, the drifting motes, the hazards that show up, and which enemies live there.
+It also tints and buffs the residents: deeper floors run faster and hit harder.
 
-### Enemies
+**Rooms.** A floor is grown by accretion on a 9×9 grid — a candidate cell is only accepted if it
+touches exactly one existing room, so the map is always a tree with no loops and nothing
+stranded. The furthest dead end becomes the boss; other dead ends become the treasure room and
+the shop. Rooms carry rock layouts, torches, spike plates, fire pits, dart traps and pits you
+have to walk around. Clear a room and the doors open.
 
-| Enemy | Behaviour |
-| --- | --- |
-| Gaper (red) | Chases you directly, with a slight weave |
-| Fly (dark) | Drifts randomly and ricochets off walls |
-| Spitter (green) | Keeps its distance, puffs up, then fires an aimed shot |
-| Charger (purple) | Winds up, then dashes in a straight line until it hits something |
-| **The Gutbag** (boss) | Ground slam with a shockwave ring, rotating radial bursts, and it vomits up flies. Enrages below half health. |
+**Secret rooms.** Every floor hides one, walled in from every side. Bomb the right wall and it
+opens from both sides at once.
 
-## Project layout
+**Enemies.** Eighteen types with their own movement, shapes, speeds and health: gapers, drifting
+flies, spitters, chargers, hoppers, orbiters, splitters that halve when killed, mortars that lob
+shells with a target marker, wall-phasing wraiths, bombers, shield-carrying blockers you have to
+flank, leeches, spiders, teleporting hexers with homing bolts, slime-trailing grubs, boomflies,
+hives that breed, and hovering sentinels that fire three-way spreads.
+
+**Bosses.** Six of them, picked by theme — the Gutbag, the Hollow Monarch, the Watcher (whose
+armoured eyelid soaks damage until it opens), the Scraphound (lock-on pounces, machine gun,
+mines), the Tongue Maw, and the Carrion Twin, which is two bodies sharing one health bar. All
+of them enrage at half health.
+
+**The reward is in the room.** Kill the boss and the item drops on a pedestal in the middle of
+the floor, with a hatch next to it. Nothing interrupts you and nothing drags you downstairs —
+take the drop, clear out the rest of the floor if you like, and step on the hatch when you're
+ready. Sometimes a red or a white portal opens beside it.
+
+**Items.** Forty-five of them across six pools, each with its own drawn icon, description and
+flavour line. Plain stat-ups, tear effects that stack (homing, piercing, splitting, freezing,
+poisoning, bouncing, explosive, spectral, chaining), and bigger ones: a shield that refills
+every room, an orbiting familiar that shoots for you, a revive, a damaging aura on every tear,
+and a beam on every fifth shot. Devil-room items are paid for in heart containers; angel-room
+items are free.
+
+**Coins and the shop.** Enemies drop coins. The shop stocks three priced items and a shopkeeper
+who watches them. You can also hold `Shift` and take one: you keep it, every other item in
+every shop on that floor vanishes, the shopkeeper draws on you, and your wanted level goes up
+two stars.
+
+**Bystanders and the law.** Some rooms contain things that are not hostile — they panic, they
+don't block the room from clearing, and they cannot hurt you. Shoot one and three or four
+officers come through a door firing at your own base fire rate. Kill one of them and the heat
+goes up again. Stars sit in the top-right corner, cap at five, and cool off on their own; while
+you have them, each star is a 7.5% chance every ten seconds that a patrol walks in on you
+wherever you are. Two items make crimes cheaper.
+
+**NPCs.** Owen and Michael loiter in the start room with advice and opinions. The shopkeeper
+talks too, until you rob him.
+
+**Lighting.** Every torch, fire, tear, explosion and muzzle flash is a real light: they are
+accumulated into a half-resolution buffer, multiplied over the room, then a quarter-resolution
+bloom pass is blurred and screened back on top, with a cached vignette over everything. `F`
+drops it to a flat ambient pass if your machine would rather not.
+
+## Layout
 
 ```
-index.html          page shell + script tags
-css/style.css       page chrome only (everything else is drawn on the canvas)
-js/utils.js         constants, math, circle/rect collision, drawing helpers
-js/input.js         keyboard state (arrow-key stack for shooting)
-js/projectile.js    tears and enemy shots
-js/particles.js     cosmetic particle bursts
-js/items.js         passive item definitions and their stat effects
-js/pickups.js       hearts and item pedestals
-js/player.js        movement, shooting, health, stats
-js/enemies.js       enemy base class + the four regular enemy types
-js/boss.js          the boss and its attack pattern state machine
-js/room.js          room geometry, doors, rocks, rendering
-js/floor.js         procedural floor layout and room population
-js/ui.js            HUD, minimap, boss bar, title/win/game-over screens
-js/game.js          game states, main loop, all combat resolution
-tests/smoke-test.js headless logic test (see below)
-tools/              single-file build (shell page + bundler) -> dist/saac.html
+index.html              page shell; the <script> order is the dependency order
+css/style.css           page chrome around the canvas
+js/utils.js             constants, maths, colour and drawing helpers
+js/themes.js            the six floor themes and their decor
+js/render.js            the lighting / bloom / vignette pipeline
+js/input.js             keyboard state and edge detection
+js/particles.js         particles and ambient motes
+js/projectile.js        tears, lobbed shells, beams and bombs
+js/items.js             all 45 items, their effects and their icons
+js/pickups.js           hearts, coins, bombs, pedestals, the hatch and portals
+js/player.js            stats, movement, firing, familiars, damage
+js/enemies.js           the base enemy and the eighteen types
+js/hazards.js           spikes, fire pits, pits, dart traps, slime
+js/law.js               wanted level, bystanders, police, SWAT, angry shopkeeper
+js/bosses.js            the six bosses
+js/npcs.js              Owen, Michael, the shopkeeper and their speech
+js/room.js              room geometry, contents, and all room-level drawing
+js/floor.js             floor generation and what goes in each room
+js/ui.js                HUD, wanted stars, minimap, boss bar, banners, screens
+js/game.js              states, the main loop, combat and crime resolution
+tests/smoke-test.js     headless logic test
+tools/                  the single-file build
 ```
-
-### Floor generation
-
-Rooms are placed on a 9x9 grid by random accretion: a candidate cell is only accepted if
-it touches exactly one existing room. That keeps the layout a tree — no loops, everything
-reachable — and gives the branchy shapes Isaac floors have. The dead end furthest from the
-start becomes the boss room and another dead end becomes the treasure room; layouts without
-two dead ends are rerolled.
 
 ## Tests
 
@@ -98,22 +136,21 @@ two dead ends are rerolled.
 node tests/smoke-test.js
 ```
 
-This runs the real game files in a Node VM against a stubbed DOM and canvas context, then
-drives the game frame by frame: it validates 200 generated floors (reachability, symmetric
-doors, no rock blocking a doorway lane), starts a run from the title screen, walks the whole
-floor to the boss clearing rooms on the way, kills the boss and checks the win/descend flow,
-tests pickups, damage, invulnerability frames, death, restart and pause, and finishes with a
-random-input soak that asserts the player never ends a frame inside a wall or outside the
-room.
+It loads the real game files into a Node VM behind a stubbed DOM and a no-op 2D context, then
+drives the game frame by frame — roughly 2,900 assertions. It checks 200 generated floors
+(tree shape, symmetric doors, full reachability on foot, a sealed secret room, nothing spawned
+inside a rock), then plays: movement and wall collision, firing, room clearing, walking the
+whole floor to the boss, the boss fight and the hatch, buying, stealing, shooting a bystander
+and counting the officers who answer, the wanted cap and its cool-down, bombing rocks and
+secret walls, pits, spikes, devil deals paid in heart containers, damage, death, restart and
+pause. It finishes with three forty-second random-input soak runs that assert the player never
+ends a frame inside a solid and never leaves the room.
 
 ## Known limitations
 
-* No sound. Everything is silent.
-* No bombs, keys, coins, shops or item pools beyond the eight passive items — pickups are
-  hearts and items only.
-* One boss type, reused (with more health) on every floor.
-* The floor layout is a tree, so there are no shortcut loops between branches.
-* Enemy AI is deliberately simple: no pathfinding, so enemies walk into rocks rather than
-  around them.
-* No save/continue — a run lives and dies in one browser session.
-* No touch or gamepad support; keyboard only.
+- No sound. Nothing is loaded from disk at all, and that includes audio.
+- No save: a run is a run, and closing the tab ends it.
+- Keyboard only — no gamepad or touch controls.
+- The minimap shows rooms you have entered, plus whatever the Dusty Map reveals; a secret room
+  stays blank until you blow the wall open.
+- Two bosses can share a floor theme, so a long run can show you the same one twice.

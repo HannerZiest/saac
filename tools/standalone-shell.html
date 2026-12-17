@@ -172,13 +172,8 @@
     border-radius: 4px;
   }
 
-  ul.bestiary { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 11px; }
-  ul.bestiary li { display: grid; grid-template-columns: 12px auto 1fr; gap: 12px; align-items: baseline; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; align-self: center;
-         box-shadow: 0 0 0 1px rgba(242, 213, 184, 0.22); }
-  .who { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--flesh); }
-  .what { font-family: var(--serif); font-size: 14px; line-height: 1.45; color: var(--muted-2); }
-  .boss .who { color: var(--blood); }
+  p.blurb { margin: 0 0 11px; line-height: 1.6; color: #a9a4b4; font-size: 14px; }
+  p.blurb:last-child { margin-bottom: 0; }
 
   footer {
     font-family: var(--serif);
@@ -217,50 +212,36 @@
         <dd>Move</dd>
         <dt><kbd>&uarr;</kbd><kbd>&larr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd></dt>
         <dd>Shoot</dd>
+        <dt><kbd>E</kbd></dt>
+        <dd>Drop a bomb</dd>
+        <dt><kbd>Shift</kbd></dt>
+        <dd>Steal (in a shop)</dd>
+        <dt><kbd>F</kbd></dt>
+        <dd>Lighting quality</dd>
         <dt><kbd>Enter</kbd></dt>
-        <dd>Start &middot; descend</dd>
-        <dt><kbd>P</kbd></dt>
-        <dd>Pause</dd>
-        <dt><kbd>R</kbd></dt>
-        <dd>Restart the run</dd>
+        <dd>Start a run</dd>
+        <dt><kbd>P</kbd> <kbd>R</kbd></dt>
+        <dd>Pause &middot; restart</dd>
       </dl>
     </section>
 
     <section class="panel">
-      <h2>What lives down there</h2>
-      <ul class="bestiary">
-        <li>
-          <span class="dot" style="background:#e05c62"></span>
-          <span class="who">Gaper</span>
-          <span class="what">Walks straight at you and never stops.</span>
-        </li>
-        <li>
-          <span class="dot" style="background:#3d3a46"></span>
-          <span class="who">Fly</span>
-          <span class="what">Drifts at random and ricochets off the walls.</span>
-        </li>
-        <li>
-          <span class="dot" style="background:#6fae4e"></span>
-          <span class="who">Spitter</span>
-          <span class="what">Holds its distance, puffs up, spits something at you.</span>
-        </li>
-        <li>
-          <span class="dot" style="background:#9a5ad0"></span>
-          <span class="who">Charger</span>
-          <span class="what">Winds up, then dashes until it hits a wall.</span>
-        </li>
-        <li class="boss">
-          <span class="dot" style="background:#b53a48"></span>
-          <span class="who">The Gutbag</span>
-          <span class="what">Slams the floor, sprays rings of blood, coughs up flies. Enrages at half health.</span>
-        </li>
-      </ul>
+      <h2>Down there</h2>
+      <p class="blurb">
+        Six floors, each with its own weather and its own residents. Clear a room and the doors
+        open; kill the floor&rsquo;s boss and the reward drops at your feet, with a hatch beside it
+        for whenever you feel like leaving.
+      </p>
+      <p class="blurb">
+        Coins buy things. Bombs open walls that look solid. Not everything down here is hostile,
+        and hurting the ones that aren&rsquo;t puts stars in the corner of the screen &mdash; the
+        more stars, the more often the law comes through the door looking for you.
+      </p>
     </section>
   </div>
 
   <footer>
-    Three hearts, no continues. Hearts drop occasionally; the gold-doored room on the minimap
-    holds a free item, and killing the boss hands you another one.<br>
+    Three hearts, no continues. Every room, item, enemy and floor is generated fresh for each run.<br>
     <strong>HTML5 canvas &middot; vanilla javascript &middot; no assets, every sprite is drawn with shapes</strong>
   </footer>
 </div>
